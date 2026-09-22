@@ -41,9 +41,6 @@ export async function POST(req: NextRequest) {
   try {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: 'Chưa đăng nhập' }, { status: 401 });
-    if (user.role !== 'OWNER' && user.role !== 'ADMIN') {
-      return NextResponse.json({ error: 'Chỉ Admin mới có quyền nhập kho cầu' }, { status: 403 });
-    }
 
     const body = await parseJsonBody(req, shuttleBatchSchema);
     const batch = await purchaseShuttleBatch(body, user, req.headers.get('x-request-id') || crypto.randomUUID());
@@ -61,9 +58,6 @@ export async function PATCH(req: NextRequest) {
   try {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: 'Chưa đăng nhập' }, { status: 401 });
-    if (user.role !== 'OWNER' && user.role !== 'ADMIN') {
-      return NextResponse.json({ error: 'Chỉ Admin mới có quyền điều chỉnh kho' }, { status: 403 });
-    }
     const body = await parseJsonBody(req, inventoryActionSchema);
     const batch = await adjustShuttleStock(body, user, req.headers.get('x-request-id') || crypto.randomUUID());
     return NextResponse.json({ success: true, batch });

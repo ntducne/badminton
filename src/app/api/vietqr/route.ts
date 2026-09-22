@@ -26,9 +26,6 @@ export async function GET(req: NextRequest) {
       if (!payment || payment.direction !== 'RECEIVABLE' || payment.status === 'CANCELLED') {
         return NextResponse.json({ error: 'Khoản phải thu không tồn tại hoặc đã bị hủy' }, { status: 404 });
       }
-      if (user.role === 'MEMBER' && payment.payerId !== user.id) {
-        return NextResponse.json({ error: 'Không có quyền xem khoản thanh toán này' }, { status: 403 });
-      }
       amount = paymentOutstanding(payment);
       description = `${payment.payerName} ${payment.sessionId || payment.quarterId || 'cau long'}`
         .replace(/[^a-zA-Z0-9 ]/g, '').trim().slice(0, 80);

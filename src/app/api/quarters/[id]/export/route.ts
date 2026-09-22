@@ -8,9 +8,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   if (!user) return NextResponse.json({ error: 'Chưa đăng nhập' }, { status: 401 });
   const { id } = await params;
   const report = await previewQuarterSettlement(id);
-  const lines = user.role === 'MEMBER'
-    ? report.lines.filter((line) => line.userId === user.id)
-    : report.lines;
+  const lines = report.lines;
   const format = new URL(req.url).searchParams.get('format') || 'csv';
   if (format === 'pdf') {
     const pdf = quarterSettlementPdf(`Quyet toan ${report.quarter.name}`, lines);

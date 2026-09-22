@@ -8,12 +8,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const { id } = await params;
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: 'Chưa đăng nhập' }, { status: 401 });
-    if (user.role !== 'OWNER' && user.role !== 'ADMIN') {
-      return NextResponse.json(
-        { error: 'Chỉ Admin/Owner mới có quyền quyết toán hoặc mở lại buổi đánh' },
-        { status: 403 }
-      );
-    }
 
     const { action, notes } = await parseJsonBody(req, settleSchema);
     const requestId = req.headers.get('x-request-id') || crypto.randomUUID();

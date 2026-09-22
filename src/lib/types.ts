@@ -464,6 +464,8 @@ export interface MemberReport {
   name: string;
   phone: string;
   role: Role;
+  bankAccount?: string;
+  bankName?: string;
   attendedCount: number;
   absentValidCount: number;
   absentLateCount: number;

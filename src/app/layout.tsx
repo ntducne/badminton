@@ -20,7 +20,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="vi">
       <body
         suppressHydrationWarning
-        className="min-h-screen bg-slate-50 text-slate-900 antialiased selection:bg-emerald-100 selection:text-emerald-900"
+        className="min-h-screen bg-[#FBF9F5] text-[#1A1D20] antialiased selection:bg-[#EAE4D8] selection:text-[#1A1D20]"
       >
         <Providers>{children}</Providers>
       </body>

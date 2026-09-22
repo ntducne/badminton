@@ -8,9 +8,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const { id } = await params;
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: 'Chưa đăng nhập' }, { status: 401 });
-    if (user.role !== 'OWNER' && user.role !== 'ADMIN') {
-      return NextResponse.json({ error: 'Chỉ Admin/Owner mới có quyền đổi trạng thái buổi' }, { status: 403 });
-    }
 
     const { status, reason } = await parseJsonBody(req, statusTransitionSchema);
 

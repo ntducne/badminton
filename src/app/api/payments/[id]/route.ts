@@ -8,9 +8,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const { id } = await params;
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: 'Chưa đăng nhập' }, { status: 401 });
-    if (user.role !== 'OWNER' && user.role !== 'ADMIN') {
-      return NextResponse.json({ error: 'Chỉ Admin/Owner được xác nhận hoặc hoàn tiền' }, { status: 403 });
-    }
     const body = await parseJsonBody(req, paymentActionSchema);
     const payment = await applyPaymentAction(
       id,

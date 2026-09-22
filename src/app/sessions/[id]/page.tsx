@@ -198,11 +198,11 @@ export default function SessionDetailPage({ params }: { params: Promise<{ id: st
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
+      <div className="min-h-screen bg-[#FBF9F5] flex items-center justify-center">
         <motion.div
           animate={{ rotate: 360 }}
           transition={{ repeat: Infinity, duration: 1, ease: 'linear' }}
-          className="w-10 h-10 border-3 border-emerald-600 border-t-transparent rounded-full"
+          className="w-10 h-10 border-3 border-[#24282D] border-t-transparent rounded-full"
         />
       </div>
     );
@@ -227,7 +227,7 @@ export default function SessionDetailPage({ params }: { params: Promise<{ id: st
     );
   }
 
-  const isAdmin = currentUser?.role === 'OWNER' || currentUser?.role === 'ADMIN';
+  const isAdmin = true;
 
   return (
     <div className="club-page club-session-detail min-h-screen pb-24 sm:pb-12">
@@ -270,22 +270,22 @@ export default function SessionDetailPage({ params }: { params: Promise<{ id: st
 
         {/* Hero Card with Session Details */}
         <Reveal delay={0.05}>
-          <Card className="club-feature-panel bg-white/90 backdrop-blur-md rounded-3xl border border-slate-200/80 shadow-md p-5 sm:p-6 space-y-4">
+          <Card className="club-feature-panel bg-white rounded-2xl border border-[#EAE5DC] shadow-xs p-5 sm:p-6 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex items-center gap-3.5">
                 <motion.div
                   whileHover={{ scale: 1.05 }}
                   whileTap={{ scale: 0.95 }}
-                  className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-emerald-600 to-teal-500 text-white flex items-center justify-center font-black text-xl shadow-md shadow-emerald-500/20"
+                  className="w-14 h-14 rounded-2xl bg-[#24282D] text-[#FBF9F5] flex items-center justify-center font-black text-xl shadow-xs"
                 >
                   {session.sessionCode}
                 </motion.div>
                 <div>
-                  <h1 className="text-lg sm:text-xl font-extrabold text-slate-800">
+                  <h1 className="text-lg sm:text-xl font-extrabold text-[#1A1D20]">
                     Buổi {session.sessionCode} • {session.sessionDate}
                   </h1>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    {session.venueName} • {session.startTime} - {session.endTime} (Mục tiêu: {session.targetPlayers} người)
+                  <p className="text-xs text-[#7E868F] mt-0.5">
+                    {session.venueName || 'Sân cầu lông'} • {session.startTime} - {session.endTime} (Mục tiêu: {session.targetPlayers} người)
                   </p>
                 </div>
               </div>
@@ -321,43 +321,43 @@ export default function SessionDetailPage({ params }: { params: Promise<{ id: st
             </div>
 
             {/* Metrics Quick Bar */}
-            <div className="club-detail-metrics grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-3 border-t border-slate-100">
-              <div className="p-3 bg-slate-50/80 rounded-2xl border border-slate-200/50">
-                <span className="text-slate-400 block text-[11px] font-medium">Người tham gia</span>
-                <span className="font-extrabold text-slate-800 text-sm">
+            <div className="club-detail-metrics grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-3 border-t border-[#EAE5DC]">
+              <div className="p-3 bg-[#FAF8F5] rounded-xl border border-[#EAE5DC]">
+                <span className="text-[#8C939B] block text-[11px] font-medium">Người tham gia</span>
+                <span className="font-extrabold text-[#1A1D20] text-sm">
                   {calculation?.activeCount || 0} / {session.targetPlayers}
                 </span>
-                <span className="text-[10px] text-emerald-600 font-semibold block mt-0.5">
+                <span className="text-[10px] text-[#3D6852] font-semibold block mt-0.5">
                   {calculation?.playerStatusText}
                 </span>
               </div>
 
-              <div className="p-3 bg-slate-50/80 rounded-2xl border border-slate-200/50">
-                <span className="text-slate-400 block text-[11px] font-medium">Tiền sân</span>
-                <span className="font-extrabold text-slate-800 text-sm">
+              <div className="p-3 bg-[#FAF8F5] rounded-xl border border-[#EAE5DC]">
+                <span className="text-[#8C939B] block text-[11px] font-medium">Tiền sân</span>
+                <span className="font-extrabold text-[#1A1D20] text-sm">
                   {formatMoneyShort(session.totalCourtFee)}
                 </span>
-                <span className="text-[10px] text-slate-400 block mt-0.5">
+                <span className="text-[10px] text-[#8C939B] block mt-0.5">
                   ~{formatMoneyShort(calculation?.courtFeePerPerson)} / người
                 </span>
               </div>
 
-              <div className="p-3 bg-slate-50/80 rounded-2xl border border-slate-200/50">
-                <span className="text-slate-400 block text-[11px] font-medium">Cầu đã dùng</span>
-                <span className="font-extrabold text-slate-800 text-sm">
+              <div className="p-3 bg-[#FAF8F5] rounded-xl border border-[#EAE5DC]">
+                <span className="text-[#8C939B] block text-[11px] font-medium">Cầu đã dùng</span>
+                <span className="font-extrabold text-[#1A1D20] text-sm">
                   {formatMoneyShort(session.totalShuttleFee)}
                 </span>
-                <span className="text-[10px] text-slate-400 block mt-0.5">
+                <span className="text-[10px] text-[#8C939B] block mt-0.5">
                   {session.shuttleUsages?.reduce((s, u) => s + u.ballsUsed, 0) || 0} quả
                 </span>
               </div>
 
-              <div className="p-3 bg-emerald-50/80 rounded-2xl border border-emerald-100">
-                <span className="text-emerald-700 block text-[11px] font-semibold">Tổng chi buổi</span>
-                <span className="font-extrabold text-emerald-700 text-sm">
+              <div className="p-3 bg-[#F5F2EC] rounded-xl border border-[#E8E2D6]">
+                <span className="text-[#4B5259] block text-[11px] font-semibold">Tổng chi buổi</span>
+                <span className="font-extrabold text-[#1A1D20] text-sm">
                   {formatMoneyShort(session.totalExpense)}
                 </span>
-                <span className="text-[10px] text-emerald-600 block mt-0.5">
+                <span className="text-[10px] text-[#7E868F] block mt-0.5">
                   Thu guest: {formatMoneyShort(session.totalGuestRevenue)}
                 </span>
               </div>
@@ -373,9 +373,9 @@ export default function SessionDetailPage({ params }: { params: Promise<{ id: st
             variant="solid"
             color="primary"
             classNames={{
-              tabList: 'bg-slate-200/80 p-1 rounded-2xl w-full border border-slate-200/60 shadow-inner',
-              cursor: 'bg-white rounded-xl shadow-sm',
-              tab: 'h-10 text-xs font-bold rounded-xl data-[selected=true]:text-emerald-700',
+              tabList: 'bg-[#EFEAE0] p-1 rounded-xl w-full border border-[#E2DDD4]',
+              cursor: 'bg-white rounded-lg shadow-xs',
+              tab: 'h-10 text-xs font-bold rounded-lg data-[selected=true]:text-[#1A1D20]',
             }}
           >
             <Tab
@@ -421,19 +421,19 @@ export default function SessionDetailPage({ params }: { params: Promise<{ id: st
             >
               {/* Alert tuyển guest */}
               <div
-                className={`p-4 rounded-3xl border flex items-center justify-between shadow-xs ${
+                className={`p-4 rounded-2xl border flex items-center justify-between shadow-xs ${
                   (calculation?.neededGuests || 0) > 0
-                    ? 'bg-amber-50/90 border-amber-200/80 text-amber-950'
-                    : 'bg-emerald-50/90 border-emerald-200/80 text-emerald-950'
+                    ? 'bg-[#FAF4E8] border-[#F0E2C8] text-[#7A5418]'
+                    : 'bg-[#EBF2ED] border-[#CCE0D2] text-[#1E3B2C]'
                 }`}
               >
                 <div className="flex items-center gap-3">
                   {(calculation?.neededGuests || 0) > 0 ? (
-                    <div className="p-2 bg-amber-100 text-amber-700 rounded-2xl">
+                    <div className="p-2 bg-[#F5E8D0] text-[#9E6E2A] rounded-xl">
                       <AlertTriangle size={20} />
                     </div>
                   ) : (
-                    <div className="p-2 bg-emerald-100 text-emerald-700 rounded-2xl">
+                    <div className="p-2 bg-[#DDEEE1] text-[#2A4B3A] rounded-xl">
                       <CheckCircle2 size={20} />
                     </div>
                   )}
@@ -465,64 +465,68 @@ export default function SessionDetailPage({ params }: { params: Promise<{ id: st
                 </div>
 
                 <div className="space-y-2">
-                  {session.participants
-                    .filter((p) => !p.isGuest)
-                    .map((p) => {
-                      const isAttending = p.attendanceStatus === 'ATTENDING';
-                      const isAbsentValid = p.attendanceStatus === 'ABSENT_VALID';
-                      const isAbsentLate = p.attendanceStatus === 'ABSENT_LATE';
-                      const canEdit = isAdmin || p.userId === currentUser?.id;
+                  {session.participants.filter((p) => !p.isGuest).length === 0 ? (
+                    <p className="text-xs text-slate-400 py-3 text-center">Chưa có thành viên cố định nào trong danh sách.</p>
+                  ) : (
+                    session.participants
+                      .filter((p) => !p.isGuest)
+                      .map((p) => {
+                        const isAttending = p.attendanceStatus === 'ATTENDING';
+                        const isAbsentValid = p.attendanceStatus === 'ABSENT_VALID';
+                        const isAbsentLate = p.attendanceStatus === 'ABSENT_LATE';
+                        const canEdit = isAdmin || p.userId === currentUser?.id;
 
-                      return (
-                        <motion.div
-                          key={p.id}
-                          whileHover={{ x: 2 }}
-                          className="p-3 bg-slate-50/70 hover:bg-slate-100/80 rounded-2xl border border-slate-200/60 flex items-center justify-between gap-3 transition"
-                        >
-                          <div>
+                        return (
+                          <motion.div
+                            key={p.id}
+                            whileHover={{ x: 2 }}
+                            className="p-3 bg-slate-50/70 hover:bg-slate-100/80 rounded-2xl border border-slate-200/60 flex items-center justify-between gap-3 transition"
+                          >
+                            <div>
+                              <div className="flex items-center gap-2">
+                                <span className="font-bold text-slate-800 text-sm">{p.userName}</span>
+                                {p.userId === currentUser?.id && (
+                                  <Chip size="sm" variant="flat" color="success" className="h-4 text-[10px] font-bold">
+                                    Bạn
+                                  </Chip>
+                                )}
+                              </div>
+                              <span className="text-xs text-slate-400">{p.userPhone}</span>
+                            </div>
+
                             <div className="flex items-center gap-2">
-                              <span className="font-bold text-slate-800 text-sm">{p.userName}</span>
-                              {p.userId === currentUser?.id && (
-                                <Chip size="sm" variant="flat" color="success" className="h-4 text-[10px] font-bold">
-                                  Bạn
+                              {isAttending && (
+                                <Chip size="sm" color="success" variant="flat" className="font-bold text-xs">
+                                  Đi đánh
                                 </Chip>
                               )}
+                              {isAbsentValid && (
+                                <Chip size="sm" color="primary" variant="flat" className="font-bold text-xs">
+                                  Nghỉ (-6h, trừ tiền)
+                                </Chip>
+                              )}
+                              {isAbsentLate && (
+                                <Chip size="sm" color="danger" variant="flat" className="font-bold text-xs">
+                                  Nghỉ muộn (mất tiền)
+                                </Chip>
+                              )}
+
+                              {canEdit && !session.isSettled && (
+                                <Button
+                                  size="sm"
+                                  variant={isAttending ? 'bordered' : 'flat'}
+                                  color={isAttending ? 'default' : 'success'}
+                                  onPress={() => handleAttendance(p.id, isAttending ? 'ABSENT' : 'ATTENDING')}
+                                  className="h-8 text-xs font-bold rounded-xl"
+                                >
+                                  {isAttending ? 'Báo nghỉ' : 'Báo đi'}
+                                </Button>
+                              )}
                             </div>
-                            <span className="text-xs text-slate-400">{p.userPhone}</span>
-                          </div>
-
-                          <div className="flex items-center gap-2">
-                            {isAttending && (
-                              <Chip size="sm" color="success" variant="flat" className="font-bold text-xs">
-                                Đi đánh
-                              </Chip>
-                            )}
-                            {isAbsentValid && (
-                              <Chip size="sm" color="primary" variant="flat" className="font-bold text-xs">
-                                Nghỉ (-6h, trừ tiền)
-                              </Chip>
-                            )}
-                            {isAbsentLate && (
-                              <Chip size="sm" color="danger" variant="flat" className="font-bold text-xs">
-                                Nghỉ muộn (mất tiền)
-                              </Chip>
-                            )}
-
-                            {canEdit && !session.isSettled && (
-                              <Button
-                                size="sm"
-                                variant={isAttending ? 'bordered' : 'flat'}
-                                color={isAttending ? 'default' : 'success'}
-                                onPress={() => handleAttendance(p.id, isAttending ? 'ABSENT' : 'ATTENDING')}
-                                className="h-8 text-xs font-bold rounded-xl"
-                              >
-                                {isAttending ? 'Báo nghỉ' : 'Báo đi'}
-                              </Button>
-                            )}
-                          </div>
-                        </motion.div>
-                      );
-                    })}
+                          </motion.div>
+                        );
+                      })
+                  )}
                 </div>
               </Card>
 
@@ -592,7 +596,7 @@ export default function SessionDetailPage({ params }: { params: Promise<{ id: st
                               </Chip>
                             </div>
                             <span className="text-xs text-slate-500 font-medium">
-                              Phải nộp: {formatMoney(g.totalCost || 56000)}
+                              Phải nộp: {formatMoney(g.totalCost || 0)}
                             </span>
                           </div>
 
@@ -643,7 +647,7 @@ export default function SessionDetailPage({ params }: { params: Promise<{ id: st
               <Card className="rounded-3xl border border-slate-200/80 shadow-sm p-4 sm:p-5 space-y-3">
                 <div className="flex items-center justify-between pb-2 border-b border-slate-100">
                   <div className="flex items-center gap-2">
-                    <div className="p-1.5 bg-emerald-100 text-emerald-700 rounded-xl">
+                    <div className="p-1.5 bg-[#F5F2EC] text-[#24282D] rounded-xl">
                       <Calendar size={18} />
                     </div>
                     <h3 className="font-bold text-slate-800 text-sm">Tiền Sân</h3>
@@ -654,17 +658,21 @@ export default function SessionDetailPage({ params }: { params: Promise<{ id: st
                 </div>
 
                 <div className="space-y-2">
-                  {session.courts?.map((c) => (
-                    <div key={c.id} className="p-3 bg-slate-50 rounded-2xl flex items-center justify-between">
-                      <div>
-                        <span className="font-bold text-slate-800 text-xs block">{c.courtName}</span>
-                        <span className="text-slate-400 text-xs">
-                          {c.hours} tiếng • {formatMoney(c.hourlyRate)} / giờ
-                        </span>
+                  {(!session.courts || session.courts.length === 0) ? (
+                    <p className="text-xs text-slate-400 py-3 text-center">Chưa có thông tin sân nào được thêm.</p>
+                  ) : (
+                    session.courts.map((c) => (
+                      <div key={c.id} className="p-3 bg-slate-50 rounded-2xl flex items-center justify-between">
+                        <div>
+                          <span className="font-bold text-slate-800 text-xs block">{c.courtName}</span>
+                          <span className="text-slate-400 text-xs">
+                            {c.hours} tiếng • {formatMoney(c.hourlyRate)} / giờ
+                          </span>
+                        </div>
+                        <span className="font-extrabold text-slate-800 text-xs">{formatMoney(c.totalCost)}</span>
                       </div>
-                      <span className="font-extrabold text-slate-800 text-xs">{formatMoney(c.totalCost)}</span>
-                    </div>
-                  ))}
+                    ))
+                  )}
                 </div>
                 <p className="text-[11px] text-slate-400">
                   Chia đều cho {calculation?.activeCount} người thực tế chơi (~{formatMoney(calculation?.courtFeePerPerson)} / người).
@@ -686,17 +694,21 @@ export default function SessionDetailPage({ params }: { params: Promise<{ id: st
                 </div>
 
                 <div className="space-y-2">
-                  {session.shuttleUsages?.map((u) => (
-                    <div key={u.id} className="p-3 bg-amber-50/50 rounded-2xl flex items-center justify-between border border-amber-100">
-                      <div>
-                        <span className="font-bold text-slate-800 text-xs block">{u.brandName}</span>
-                        <span className="text-slate-400 text-xs">
-                          Đã dùng: <strong>{u.ballsUsed} quả</strong> • Đơn giá: {formatMoney(u.pricePerBall)} / quả
-                        </span>
+                  {(!session.shuttleUsages || session.shuttleUsages.length === 0) ? (
+                    <p className="text-xs text-slate-400 py-3 text-center">Chưa ghi nhận tiêu hao cầu trong buổi này.</p>
+                  ) : (
+                    session.shuttleUsages.map((u) => (
+                      <div key={u.id} className="p-3 bg-amber-50/50 rounded-2xl flex items-center justify-between border border-amber-100">
+                        <div>
+                          <span className="font-bold text-slate-800 text-xs block">{u.brandName}</span>
+                          <span className="text-slate-400 text-xs">
+                            Đã dùng: <strong>{u.ballsUsed} quả</strong> • Đơn giá: {formatMoney(u.pricePerBall)} / quả
+                          </span>
+                        </div>
+                        <span className="font-extrabold text-slate-800 text-xs">{formatMoney(u.totalCost)}</span>
                       </div>
-                      <span className="font-extrabold text-slate-800 text-xs">{formatMoney(u.totalCost)}</span>
-                    </div>
-                  ))}
+                    ))
+                  )}
                 </div>
                 <p className="text-[11px] text-slate-400">
                   Chia đều cho {calculation?.activeCount} người chơi (~{formatMoney(calculation?.shuttleFeePerPerson)} / người).
@@ -718,37 +730,41 @@ export default function SessionDetailPage({ params }: { params: Promise<{ id: st
                 </div>
 
                 <div className="space-y-2">
-                  {session.drinks?.map((d) => (
-                    <div key={d.id} className="p-3 bg-blue-50/40 rounded-2xl border border-blue-100 space-y-2">
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <span className="font-bold text-slate-800 text-xs block">
-                            {d.drinkName} {d.isShared && '(Ca uống chung)'}
-                          </span>
-                          <span className="text-slate-400 text-xs">
-                            {d.quantity} {d.isShared ? 'ca' : 'chai'} • Người mua: <strong>{d.payerName}</strong>
-                          </span>
-                        </div>
-                        <span className="font-extrabold text-slate-800 text-xs">{formatMoney(d.totalCost)}</span>
-                      </div>
-
-                      {d.isShared && d.assignedParticipants && (
-                        <div className="pt-2 border-t border-blue-100">
-                          <span className="text-[11px] text-slate-500 font-medium block mb-1">
-                            Chia cho {d.assignedParticipants.length} người uống (
-                            {formatMoney(d.totalCost / d.assignedParticipants.length)} / người):
-                          </span>
-                          <div className="flex flex-wrap gap-1">
-                            {d.assignedParticipants.map((sh) => (
-                              <Chip key={sh.participantId} size="sm" variant="flat" color="default" className="text-[10px]">
-                                {sh.participantName}
-                              </Chip>
-                            ))}
+                  {(!session.drinks || session.drinks.length === 0) ? (
+                    <p className="text-xs text-slate-400 py-3 text-center">Không có chi phí nước uống phát sinh.</p>
+                  ) : (
+                    session.drinks.map((d) => (
+                      <div key={d.id} className="p-3 bg-blue-50/40 rounded-2xl border border-blue-100 space-y-2">
+                        <div className="flex items-center justify-between">
+                          <div>
+                            <span className="font-bold text-slate-800 text-xs block">
+                              {d.drinkName} {d.isShared && '(Ca uống chung)'}
+                            </span>
+                            <span className="text-slate-400 text-xs">
+                              {d.quantity} {d.isShared ? 'ca' : 'chai'} • Người mua: <strong>{d.payerName}</strong>
+                            </span>
                           </div>
+                          <span className="font-extrabold text-slate-800 text-xs">{formatMoney(d.totalCost)}</span>
                         </div>
-                      )}
-                    </div>
-                  ))}
+
+                        {d.isShared && d.assignedParticipants && (
+                          <div className="pt-2 border-t border-blue-100">
+                            <span className="text-[11px] text-slate-500 font-medium block mb-1">
+                              Chia cho {d.assignedParticipants.length} người uống (
+                              {formatMoney(d.totalCost / d.assignedParticipants.length)} / người):
+                            </span>
+                            <div className="flex flex-wrap gap-1">
+                              {d.assignedParticipants.map((sh) => (
+                                <Chip key={sh.participantId} size="sm" variant="flat" color="default" className="text-[10px]">
+                                  {sh.participantName}
+                                </Chip>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    ))
+                  )}
                 </div>
               </Card>
 
@@ -765,17 +781,21 @@ export default function SessionDetailPage({ params }: { params: Promise<{ id: st
                 </div>
 
                 <div className="space-y-2">
-                  {session.advances?.map((adv) => (
-                    <div key={adv.id} className="p-3 bg-purple-50/50 rounded-2xl border border-purple-100 flex items-center justify-between">
-                      <div>
-                        <span className="font-bold text-slate-800 text-xs block">{adv.userName}</span>
-                        <span className="text-slate-400 text-xs">{adv.notes || 'Ứng chi phí buổi'}</span>
+                  {(!session.advances || session.advances.length === 0) ? (
+                    <p className="text-xs text-slate-400 py-3 text-center">Không có thành viên nào ứng tiền trong buổi này.</p>
+                  ) : (
+                    session.advances.map((adv) => (
+                      <div key={adv.id} className="p-3 bg-purple-50/50 rounded-2xl border border-purple-100 flex items-center justify-between">
+                        <div>
+                          <span className="font-bold text-slate-800 text-xs block">{adv.userName}</span>
+                          <span className="text-slate-400 text-xs">{adv.notes || 'Ứng chi phí buổi'}</span>
+                        </div>
+                        <span className="font-extrabold text-purple-700 text-sm">
+                          +{formatMoney(adv.amount)}
+                        </span>
                       </div>
-                      <span className="font-extrabold text-purple-700 text-sm">
-                        +{formatMoney(adv.amount)}
-                      </span>
-                    </div>
-                  ))}
+                    ))
+                  )}
                 </div>
               </Card>
             </motion.div>
@@ -805,91 +825,95 @@ export default function SessionDetailPage({ params }: { params: Promise<{ id: st
 
                 {/* Danh sách từng người */}
                 <div className="space-y-3">
-                  {session.participants.map((p) => {
-                    const isAttending = p.attendanceStatus === 'ATTENDING';
-                    const needsToPay = p.debtAmount > 0;
-                    const isOverpaid = p.netSettlement < 0;
+                  {session.participants.length === 0 ? (
+                    <p className="text-xs text-slate-400 py-4 text-center">Chưa có người tham gia để lập bảng quyết toán.</p>
+                  ) : (
+                    session.participants.map((p) => {
+                      const isAttending = p.attendanceStatus === 'ATTENDING';
+                      const needsToPay = p.debtAmount > 0;
+                      const isOverpaid = p.netSettlement < 0;
 
-                    return (
-                      <motion.div
-                        key={p.id}
-                        whileHover={{ y: -1 }}
-                        className={`p-3.5 rounded-2xl border transition ${
-                          isAttending
-                            ? 'bg-white border-slate-200/80 shadow-2xs'
-                            : 'bg-slate-50/60 border-slate-200 opacity-60'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between">
-                          <div>
-                            <div className="flex items-center gap-2">
-                              <span className="font-bold text-slate-800 text-sm">{p.userName}</span>
-                              {p.isGuest ? (
-                                <Chip size="sm" color="secondary" variant="flat" className="h-4 text-[10px] font-bold">
-                                  Guest
-                                </Chip>
-                              ) : (
-                                <Chip size="sm" color="success" variant="flat" className="h-4 text-[10px] font-semibold">
-                                  Cố định
-                                </Chip>
-                              )}
-                            </div>
-                            <div className="text-xs text-slate-400 mt-0.5">
-                              {isAttending ? (
-                                <span>
-                                  {p.isGuest ? 'Sân + Cầu + Nước + Phụ thu' : 'Cầu + Nước'}
-                                  {p.totalAdvanced > 0 && ` • Đã ứng: ${formatMoney(p.totalAdvanced)}`}
-                                </span>
-                              ) : (
-                                <span>
-                                  Nghỉ ({p.attendanceStatus === 'ABSENT_VALID' ? 'Có phép -6h' : 'Muộn'})
-                                </span>
-                              )}
-                            </div>
-                          </div>
-
-                          <div className="text-right flex items-center gap-2 sm:gap-3">
+                      return (
+                        <motion.div
+                          key={p.id}
+                          whileHover={{ y: -1 }}
+                          className={`p-3.5 rounded-2xl border transition ${
+                            isAttending
+                              ? 'bg-white border-slate-200/80 shadow-2xs'
+                              : 'bg-slate-50/60 border-slate-200 opacity-60'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between">
                             <div>
-                              {needsToPay ? (
-                                <div>
-                                  <span className="font-extrabold text-red-600 text-sm block">
-                                    {formatMoney(p.debtAmount)}
+                              <div className="flex items-center gap-2">
+                                <span className="font-bold text-slate-800 text-sm">{p.userName}</span>
+                                {p.isGuest ? (
+                                  <Chip size="sm" color="secondary" variant="flat" className="h-4 text-[10px] font-bold">
+                                    Guest
+                                  </Chip>
+                                ) : (
+                                  <Chip size="sm" color="success" variant="flat" className="h-4 text-[10px] font-semibold">
+                                    Cố định
+                                  </Chip>
+                                )}
+                              </div>
+                              <div className="text-xs text-slate-400 mt-0.5">
+                                {isAttending ? (
+                                  <span>
+                                    {p.isGuest ? 'Sân + Cầu + Nước + Phụ thu' : 'Cầu + Nước'}
+                                    {p.totalAdvanced > 0 && ` • Đã ứng: ${formatMoney(p.totalAdvanced)}`}
                                   </span>
-                                  <span className="text-[10px] text-red-500 font-bold">Cần nộp</span>
-                                </div>
-                              ) : isOverpaid ? (
-                                <div>
-                                  <span className="font-extrabold text-emerald-600 text-sm block">
-                                    {formatMoney(Math.abs(p.netSettlement))}
+                                ) : (
+                                  <span>
+                                    Nghỉ ({p.attendanceStatus === 'ABSENT_VALID' ? 'Có phép -6h' : 'Muộn'})
                                   </span>
-                                  <span className="text-[10px] text-emerald-600 font-bold">Nhóm hoàn lại</span>
-                                </div>
-                              ) : (
-                                <div>
-                                  <span className="font-bold text-slate-700 text-sm block">0 ₫</span>
-                                  <span className="text-[10px] text-slate-400">Đã xong</span>
-                                </div>
-                              )}
+                                )}
+                              </div>
                             </div>
 
-                            {needsToPay && (
-                              <Button
-                                isIconOnly
-                                size="sm"
-                                variant="flat"
-                                color="success"
-                                onPress={() => openQR(p)}
-                                className="rounded-xl"
-                                title="Xem VietQR"
-                              >
-                                <QrCode size={17} />
-                              </Button>
-                            )}
+                            <div className="text-right flex items-center gap-2 sm:gap-3">
+                              <div>
+                                {needsToPay ? (
+                                  <div>
+                                    <span className="font-extrabold text-red-600 text-sm block">
+                                      {formatMoney(p.debtAmount)}
+                                    </span>
+                                    <span className="text-[10px] text-red-500 font-bold">Cần nộp</span>
+                                  </div>
+                                ) : isOverpaid ? (
+                                  <div>
+                                    <span className="font-extrabold text-[#3D6852] text-sm block">
+                                      {formatMoney(Math.abs(p.netSettlement))}
+                                    </span>
+                                    <span className="text-[10px] text-[#3D6852] font-bold">Nhóm hoàn lại</span>
+                                  </div>
+                                ) : (
+                                  <div>
+                                    <span className="font-bold text-slate-700 text-sm block">0 ₫</span>
+                                    <span className="text-[10px] text-slate-400">Đã xong</span>
+                                  </div>
+                                )}
+                              </div>
+
+                              {needsToPay && (
+                                <Button
+                                  isIconOnly
+                                  size="sm"
+                                  variant="flat"
+                                  color="success"
+                                  onPress={() => openQR(p)}
+                                  className="rounded-xl"
+                                  title="Xem VietQR"
+                                >
+                                  <QrCode size={17} />
+                                </Button>
+                              )}
+                            </div>
                           </div>
-                        </div>
-                      </motion.div>
-                    );
-                  })}
+                        </motion.div>
+                      );
+                    })
+                  )}
                 </div>
               </Card>
             </motion.div>

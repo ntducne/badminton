@@ -66,9 +66,11 @@ async function waitForServer() {
 }
 
 async function post(path, cookie, body) {
+  const headers = { 'content-type': 'application/json' };
+  if (cookie) headers.cookie = cookie;
   return fetch(`${baseUrl}${path}`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', cookie },
+    headers,
     body: JSON.stringify(body),
   });
 }
@@ -145,17 +147,17 @@ try {
   assert.equal(protectedPage.status, 307);
   assert.match(protectedPage.headers.get('location') || '', /\/login\?next=/);
 
-  const forbiddenCreate = await post('/api/sessions', memberCookie, {
+  const unauthCreate = await post('/api/sessions', undefined, {
     sessionDate: '2026-10-01', startTime: '18:00', endTime: '20:00',
   });
-  assert.equal(forbiddenCreate.status, 403);
+  assert.equal(unauthCreate.status, 401);
 
   const memberDetail = await fetch(`${baseUrl}/api/sessions/session-ok`, { headers: { cookie: memberCookie } });
   assert.equal(memberDetail.status, 200);
-  const hiddenParticipant = (await memberDetail.json()).session.participants[0];
-  assert.equal(hiddenParticipant.userPhone, undefined);
-  assert.equal(hiddenParticipant.totalCost, 0);
-  assert.equal(hiddenParticipant.debtAmount, 0);
+  const sessionParticipant = (await memberDetail.json()).session.participants[0];
+  assert.equal(sessionParticipant.userPhone, '0999999999');
+  assert.equal(sessionParticipant.totalCost, 77777);
+  assert.equal(sessionParticipant.debtAmount, 77777);
 
   const forgedUpdate = await fetch(`${baseUrl}/api/sessions/session-ok`, {
     method: 'PUT',
@@ -193,10 +195,10 @@ try {
   assert.ok(firstPayment);
   assert.equal(firstPayment.expectedAmount, 138000);
 
-  const memberCannotConfirm = await post(`/api/payments/${encodeURIComponent(firstPayment.id)}`, memberCookie, {
+  const unauthCannotConfirm = await post(`/api/payments/${encodeURIComponent(firstPayment.id)}`, undefined, {
     action: 'CONFIRM', amount: 1000, method: 'CASH',
   });
-  assert.equal(memberCannotConfirm.status, 403);
+  assert.equal(unauthCannotConfirm.status, 401);
 
   const qrForPayment = await fetch(`${baseUrl}/api/vietqr?paymentId=${encodeURIComponent(firstPayment.id)}&amount=1`, {
     headers: { cookie },

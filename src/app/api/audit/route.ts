@@ -7,7 +7,6 @@ import type { AuditLog } from '@/lib/types';
 export async function GET(req: NextRequest) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: 'Chưa đăng nhập' }, { status: 401 });
-  if (user.role !== 'OWNER') return NextResponse.json({ error: 'Chỉ Owner được xem audit' }, { status: 403 });
   const params = new URL(req.url).searchParams;
   const limit = Math.min(200, Math.max(1, Number(params.get('limit')) || 100));
   const filter: Filter<AuditLog> = {};

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/lib/db';
 import { getCurrentUser } from '@/lib/auth';
 import type { Filter } from 'mongodb';
-import { Session, SessionCourt, QuarterMember } from '@/lib/types';
+import { Session, SessionCourt, QuarterMember, Quarter, Venue } from '@/lib/types';
 import { createSessionSchema, parseJsonBody, RequestValidationError, validationErrorResponse } from '@/lib/api-validation';
 import { sanitizeSessionForUser } from '@/lib/data-access';
 
@@ -35,16 +35,40 @@ export async function POST(req: NextRequest) {
   try {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: 'Chưa đăng nhập' }, { status: 401 });
-    if (user.role !== 'OWNER' && user.role !== 'ADMIN') {
-      return NextResponse.json({ error: 'Chỉ Admin mới có quyền tạo buổi đánh' }, { status: 403 });
-    }
 
     const db = await getDb();
     const body = await parseJsonBody(req, createSessionSchema);
-    const quarterId = body.quarterId || 'q-2026-1';
-    const venueId = body.venueId || 'v-star';
-    const venueName = body.venueName || 'Sân Cầu Lông Ngôi Sao';
-    const { sessionDate, startTime, endTime, targetPlayers, guestSurcharge, hourlyRate, courtNumbers } = body;
+
+    // 1. Quý hoạt động từ DB nếu không truyền
+    let quarterId = body.quarterId;
+    let activeQuarter: Quarter | null = null;
+    if (!quarterId) {
+      activeQuarter = await db.collection<Quarter>('quarters').findOne({ status: 'ACTIVE' });
+      if (!activeQuarter) {
+        activeQuarter = await db.collection<Quarter>('quarters').findOne(
+          { status: { $in: ['ACTIVE', 'SETTLED', 'PLANNING'] } },
+          { sort: { createdAt: -1 } }
+        ) || await db.collection<Quarter>('quarters').findOne({}, { sort: { createdAt: -1 } });
+      }
+      quarterId = activeQuarter?.id;
+    } else {
+      activeQuarter = await db.collection<Quarter>('quarters').findOne({ id: quarterId });
+    }
+
+    if (!quarterId) {
+      return NextResponse.json({ error: 'Chưa có quý hoạt động nào được cấu hình trong hệ thống' }, { status: 400 });
+    }
+
+    // 2. Địa điểm sân từ DB nếu không truyền
+    let venueId = body.venueId;
+    let venueName = body.venueName;
+    const defaultVenue = (!venueId || !venueName)
+      ? await db.collection<Venue>('venues').findOne({})
+      : null;
+    if (!venueId) venueId = defaultVenue?.id || 'venue-default';
+    if (!venueName) venueName = defaultVenue?.name || 'Sân cầu lông';
+
+    const { sessionDate, startTime, endTime } = body;
 
     const conflictingSession = await db.collection<Session>('sessions').findOne({
       venueId,
@@ -60,12 +84,23 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // 3. Tính thời lượng chính xác theo giờ bắt đầu và kết thúc
+    const [startH, startM] = startTime.split(':').map(Number);
+    const [endH, endM] = endTime.split(':').map(Number);
+    const durationHours = Math.max(0.25, Number(((endH * 60 + endM - (startH * 60 + startM)) / 60).toFixed(2)));
+
+    // 4. Lấy danh sách thành viên cố định trong quý để đưa vào điểm danh mặc định
+    const quarterMembers = await db.collection<QuarterMember>('quarter_members').find({ quarterId, isActive: true }).toArray();
+
+    const targetPlayers = body.targetPlayers ?? activeQuarter?.defaultTargetPlayers ?? (quarterMembers.length || 8);
+    const guestSurcharge = body.guestSurcharge ?? activeQuarter?.defaultGuestSurcharge ?? 0;
+    const hourlyRate = body.hourlyRate ?? defaultVenue?.defaultHourlyRate ?? 100000;
+    const courtNumbers = body.courtNumbers
+      || (defaultVenue?.courts && defaultVenue.courts.length > 0 ? defaultVenue.courts[0].courtNumber : 'Sân 1');
+
     // Đếm số buổi hiện tại để sinh mã B-X
     const count = await db.collection('sessions').countDocuments({ quarterId });
     const sessionCode = `B-${count + 1}`;
-
-    // Lấy danh sách thành viên cố định trong quý để đưa vào điểm danh mặc định
-    const quarterMembers = await db.collection<QuarterMember>('quarter_members').find({ quarterId, isActive: true }).toArray();
 
     const participants = quarterMembers.map((qm) => ({
       id: `p-${crypto.randomUUID()}`,
@@ -92,9 +127,9 @@ export async function POST(req: NextRequest) {
       id: `sc-${crypto.randomUUID()}-${idx}`,
       sessionId: '',
       courtName: c.trim(),
-      hours: 2,
+      hours: durationHours,
       hourlyRate,
-      totalCost: 2 * hourlyRate,
+      totalCost: Math.round(durationHours * hourlyRate),
     }));
 
     const totalCourtFee = courts.reduce((sum, c) => sum + c.totalCost, 0);

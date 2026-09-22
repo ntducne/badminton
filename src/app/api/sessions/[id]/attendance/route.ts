@@ -37,27 +37,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const targetParticipant = session.participants[participantIndex];
     const previousAttendanceStatus = targetParticipant.attendanceStatus;
 
-    // Quyền: Member chỉ được tự sửa của mình; Admin/Owner sửa được của bất kỳ ai
-    if (user.role === 'MEMBER' && targetParticipant.userId !== user.id) {
-      return NextResponse.json({ error: 'Bạn chỉ có thể cập nhật điểm danh của chính mình' }, { status: 403 });
-    }
-
-    let finalStatus: AttendanceStatus = 'ATTENDING';
     const quarter = await db.collection<Quarter>('quarters').findOne({ id: session.quarterId });
     const deadlineHours = quarter?.absenceDeadlineHours ?? 6;
 
-    if (status === 'ABSENT') {
-      const isBeforeDeadline = checkIsBeforeDeadline(session.sessionDate, session.startTime, deadlineHours);
-      if (isBeforeDeadline || user.role === 'OWNER' || user.role === 'ADMIN') {
-        // Báo trước 6 tiếng hoặc Admin override
-        finalStatus = 'ABSENT_VALID';
-      } else {
-        // Báo muộn < 6 tiếng
-        finalStatus = 'ABSENT_LATE';
-      }
-    } else {
-      finalStatus = 'ATTENDING';
-    }
+    const isBeforeDeadline = checkIsBeforeDeadline(session.sessionDate, session.startTime, deadlineHours);
+    const finalStatus: AttendanceStatus = status === 'ABSENT'
+      ? (isBeforeDeadline ? 'ABSENT_VALID' : 'ABSENT_LATE')
+      : 'ATTENDING';
 
     targetParticipant.attendanceStatus = finalStatus;
     targetParticipant.confirmedAt = new Date().toISOString();

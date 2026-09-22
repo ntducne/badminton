@@ -15,7 +15,6 @@ export async function GET(req: NextRequest) {
     const sessionId = searchParams.get('sessionId');
     if (quarterId) filter.quarterId = quarterId;
     if (sessionId) filter.sessionId = sessionId;
-    if (user.role === 'MEMBER') filter.payerId = user.id;
 
     const db = await getDb();
     const payments = await db.collection<Payment>('payments')

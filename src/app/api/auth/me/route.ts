@@ -10,7 +10,13 @@ export async function GET() {
 
   const db = await getDb();
   const user = await db.collection('users').findOne(
-    { id: sessionUser.id, isActive: true },
+    {
+      $or: [
+        ...(sessionUser.id ? [{ id: sessionUser.id }] : []),
+        ...(sessionUser.phone ? [{ phone: sessionUser.phone }] : []),
+      ],
+      isActive: true,
+    },
     { projection: { password: 0 } }
   );
 

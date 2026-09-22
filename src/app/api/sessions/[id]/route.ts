@@ -36,9 +36,6 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     const { id } = await params;
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: 'Chưa đăng nhập' }, { status: 401 });
-    if (user.role !== 'OWNER' && user.role !== 'ADMIN') {
-      return NextResponse.json({ error: 'Không có quyền cập nhật buổi đánh' }, { status: 403 });
-    }
 
     const db = await getDb();
     const existing = await db.collection<Session>('sessions').findOne({ id });
@@ -114,9 +111,6 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
     const { id } = await params;
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: 'Chưa đăng nhập' }, { status: 401 });
-    if (user.role !== 'OWNER') {
-      return NextResponse.json({ error: 'Chỉ Chủ nhóm (Owner) mới có quyền xóa buổi đánh' }, { status: 403 });
-    }
 
     const db = await getDb();
     const session = await db.collection<Session>('sessions').findOne({ id });

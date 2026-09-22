@@ -19,12 +19,12 @@ export const createSessionSchema = z.strictObject({
   venueId: id.optional(),
   venueName: shortText.optional(),
   sessionDate: date,
-  startTime: time.default('18:00'),
-  endTime: time.default('20:00'),
-  targetPlayers: z.coerce.number().int().min(1).max(100).default(8),
-  guestSurcharge: money.default(10000),
-  hourlyRate: positiveMoney.default(100000),
-  courtNumbers: z.string().trim().min(1).max(300).default('Sân 1'),
+  startTime: time,
+  endTime: time,
+  targetPlayers: z.coerce.number().int().min(1).max(100).optional(),
+  guestSurcharge: money.optional(),
+  hourlyRate: positiveMoney.optional(),
+  courtNumbers: z.string().trim().min(1).max(300).optional(),
 }).refine((value) => value.endTime > value.startTime, {
   message: 'Giờ kết thúc phải sau giờ bắt đầu',
   path: ['endTime'],
@@ -222,6 +222,30 @@ export const treasuryActionSchema = z.discriminatedUnion('action', [
     description: shortText,
   }),
 ]);
+
+export const createMemberSchema = z.strictObject({
+  quarterId: id.optional(),
+  name: shortText,
+  phone: z.string().trim().regex(/^\d{8,15}$/, 'Số điện thoại phải từ 8 đến 15 chữ số'),
+  fixedCourtFee: money.optional(),
+  paidAmount: money.optional(),
+  bankName: z.string().trim().max(100).optional(),
+  bankAccount: z.string().trim().max(50).optional(),
+  accountName: z.string().trim().max(100).optional(),
+  notes: optionalNote,
+});
+
+export const updateMemberSchema = z.strictObject({
+  name: shortText.optional(),
+  phone: z.string().trim().regex(/^\d{8,15}$/, 'Số điện thoại phải từ 8 đến 15 chữ số').optional(),
+  fixedCourtFee: money.optional(),
+  paidAmount: money.optional(),
+  bankName: z.string().trim().max(100).optional(),
+  bankAccount: z.string().trim().max(50).optional(),
+  accountName: z.string().trim().max(100).optional(),
+  notes: optionalNote,
+});
+
 
 export class RequestValidationError extends Error {
   constructor(public readonly issues: z.core.$ZodIssue[]) {

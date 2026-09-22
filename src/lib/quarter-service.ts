@@ -313,3 +313,45 @@ export async function changeQuarterSettlementState(
   if (!result) throw new QuarterSettlementError('Không thể cập nhật trạng thái quý', 500);
   return result;
 }
+
+export async function getOrCreateActiveQuarter(db: import('mongodb').Db): Promise<Quarter> {
+  const existing = await db.collection<Quarter>('quarters').findOne({ status: 'ACTIVE' })
+    || await db.collection<Quarter>('quarters').findOne(
+      { status: { $in: ['ACTIVE', 'SETTLED', 'PLANNING'] } },
+      { sort: { createdAt: -1 } }
+    )
+    || await db.collection<Quarter>('quarters').findOne({}, { sort: { createdAt: -1 } });
+
+  if (existing) return existing;
+
+  const now = new Date();
+  const year = now.getFullYear();
+  const qNum = Math.ceil((now.getMonth() + 1) / 3);
+  const startMonth = String((qNum - 1) * 3 + 1).padStart(2, '0');
+  const endMonth = String(qNum * 3).padStart(2, '0');
+  const lastDay = new Date(year, qNum * 3, 0).getDate();
+
+  const newQuarter: Quarter = {
+    id: `q-${year}-${qNum}`,
+    name: `Quý ${qNum}/${year}`,
+    year,
+    quarterNumber: qNum,
+    startDate: `${year}-${startMonth}-01`,
+    endDate: `${year}-${endMonth}-${lastDay}`,
+    status: 'ACTIVE',
+    version: 0,
+    settlementVersion: 0,
+    roundingUnit: 1000,
+    cancellationFeePolicy: 'NONE',
+    balanceCarryPolicy: 'SETTLE_NOW',
+    defaultGuestSurcharge: 10000,
+    defaultTargetPlayers: 8,
+    startingBalance: 0,
+    currentBalance: 0,
+    autoTransferBalance: true,
+    createdAt: now.toISOString(),
+  };
+  await db.collection<Quarter>('quarters').insertOne(newQuarter);
+  return newQuarter;
+}
+

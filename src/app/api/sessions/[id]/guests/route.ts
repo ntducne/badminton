@@ -11,9 +11,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const { id } = await params;
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: 'Chưa đăng nhập' }, { status: 401 });
-    if (user.role !== 'OWNER' && user.role !== 'ADMIN') {
-      return NextResponse.json({ error: 'Chỉ Admin mới có quyền thêm người giao lưu' }, { status: 403 });
-    }
 
     const db = await getDb();
     const session = await db.collection<Session>('sessions').findOne({ id });
@@ -47,7 +44,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       shuttleFeeShare: 0,
       drinkFeeShare: 0,
       otherFeeShare: 0,
-      guestSurcharge: session.guestSurcharge || 10000,
+      guestSurcharge: session.guestSurcharge ?? 0,
       totalCost: 0,
       totalAdvanced: 0,
       totalPaid: 0,
@@ -89,9 +86,6 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
     const { id } = await params;
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: 'Chưa đăng nhập' }, { status: 401 });
-    if (user.role !== 'OWNER' && user.role !== 'ADMIN') {
-      return NextResponse.json({ error: 'Chỉ Admin mới có quyền xóa khách giao lưu' }, { status: 403 });
-    }
 
     const db = await getDb();
     const session = await db.collection<Session>('sessions').findOne({ id });

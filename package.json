@@ -22,6 +22,7 @@
     "migrate:stage567:dry": "node --env-file=.env.local --experimental-strip-types src/lib/migrate-stage567.ts",
     "migrate:stage567:rollback": "node --env-file=.env.local --experimental-strip-types src/lib/migrate-stage567.ts --rollback",
     "backup:db": "node --env-file=.env.local --experimental-strip-types src/lib/backup-mongo.ts",
+    "reset:db": "node --env-file=.env.local --experimental-strip-types src/lib/reset-db.ts",
     "check:integrity": "node --env-file=.env.local --experimental-strip-types src/lib/check-integrity.ts"
   },
   "dependencies": {

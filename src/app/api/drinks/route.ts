@@ -20,9 +20,6 @@ export async function POST(req: NextRequest) {
   try {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: 'Chưa đăng nhập' }, { status: 401 });
-    if (user.role !== 'OWNER' && user.role !== 'ADMIN') {
-      return NextResponse.json({ error: 'Chỉ Admin mới có quyền thêm loại nước' }, { status: 403 });
-    }
 
     const db = await getDb();
     const { name, unitPrice, isSharedPitcher } = await parseJsonBody(req, drinkSchema);

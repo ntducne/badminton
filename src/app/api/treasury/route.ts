@@ -18,9 +18,36 @@ export async function GET(req: NextRequest) {
     const activeQuarter = requestedQuarterId
       ? null
       : await db.collection<Quarter>('quarters').findOne({ status: 'ACTIVE' });
-    const quarterId = requestedQuarterId || activeQuarter?.id || 'q-2026-1';
+    let quarter = activeQuarter;
+    if (!quarter && requestedQuarterId) {
+      quarter = await db.collection<Quarter>('quarters').findOne({ id: requestedQuarterId });
+    }
+    if (!quarter) {
+      quarter = await db.collection<Quarter>('quarters').findOne(
+        { status: { $in: ['ACTIVE', 'SETTLED', 'PLANNING'] } },
+        { sort: { createdAt: -1 } }
+      ) || await db.collection<Quarter>('quarters').findOne({}, { sort: { createdAt: -1 } });
+    }
+    const quarterId = requestedQuarterId || quarter?.id || '';
 
-    const quarter = activeQuarter || await db.collection<Quarter>('quarters').findOne({ id: quarterId });
+    if (!quarterId) {
+      return NextResponse.json({
+        quarterName: 'Chưa có quý',
+        startingBalance: 0,
+        totalMemberPaid: 0,
+        totalGuestRevenue: 0,
+        totalSessionsExpense: 0,
+        totalAdvancedByMembers: 0,
+        currentFundBalance: 0,
+        totalIncome: 0,
+        totalExpense: 0,
+        totalReceivable: 0,
+        totalPayable: 0,
+        incomeByType: {},
+        expenseByType: {},
+        recentLogs: [],
+      });
+    }
     const [entries, payments] = await Promise.all([
       db.collection<TreasuryEntry>('treasury')
         .find({ quarterId, status: 'POSTED' }, { projection: { _id: 0 } })
@@ -75,9 +102,6 @@ export async function POST(req: NextRequest) {
   try {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: 'Chưa đăng nhập' }, { status: 401 });
-    if (user.role !== 'OWNER' && user.role !== 'ADMIN') {
-      return NextResponse.json({ error: 'Chỉ Admin/Owner được điều chỉnh sổ quỹ' }, { status: 403 });
-    }
     const body = await parseJsonBody(req, treasuryActionSchema);
     const requestId = req.headers.get('x-request-id') || crypto.randomUUID();
     const entry = body.action === 'ADJUSTMENT'

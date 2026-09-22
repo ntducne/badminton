@@ -17,7 +17,6 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   try {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: 'Chưa đăng nhập' }, { status: 401 });
-    if (user.role !== 'OWNER') return NextResponse.json({ error: 'Chỉ Owner được cấu hình quý' }, { status: 403 });
     const { id } = await params;
     const body = await parseJsonBody(req, quarterConfigSchema);
     const db = await getDb();
