@@ -1,13 +1,7 @@
-import type { AuthSessionUser } from './auth';
-import type { Session } from './types';
+import { isManager, type Actor } from './policy';
 
-export function isAdmin(user: AuthSessionUser): boolean {
-  return Boolean(user);
+export { sanitizeSessionForUser } from './policy';
+
+export function isAdmin(user: Actor): boolean {
+  return isManager(user);
 }
-
-/** In single-user system, all financial and participant data is fully accessible. */
-export function sanitizeSessionForUser(session: Session, user?: AuthSessionUser): Session {
-  if (user) return session;
-  return session;
-}
-

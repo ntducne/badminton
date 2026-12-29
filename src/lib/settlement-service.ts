@@ -2,24 +2,27 @@ import type { ClientSession } from 'mongodb';
 import { calculateSessionFinances } from './calculations';
 import { ensureOperationalIndexes } from './db-indexes';
 import { getMongoClient } from './db';
+import { applyPaymentStep } from './finance-service';
+import { paymentStateFilter } from './payment-math';
+import { withPrepaidDefaults } from './prepaid';
+import { excessCollections } from './session-inputs';
+import { assertQuarterOpen, ServiceError, touchQuarter } from './service';
 import { canTransitionSession, sessionVersionFilter } from './session-state';
 import type { AuthSessionUser } from './auth';
 import type {
   InventoryMovement,
   Payment,
   Session,
+  SessionParticipant,
   SessionSettlement,
   ShuttlecockBatch,
   SessionStatus,
 } from './types';
 
-export class SettlementError extends Error {
-  readonly status: number;
-
-  constructor(message: string, status = 400) {
-    super(message);
+export class SettlementError extends ServiceError {
+  constructor(message: string, status = 400, code?: string, details?: Record<string, unknown>) {
+    super(message, status, code, details);
     this.name = 'SettlementError';
-    this.status = status;
   }
 }
 
@@ -29,6 +32,47 @@ type SettlementResult = {
   settlementId: string;
   idempotent: boolean;
 };
+
+export function closeCancelledSession(session: Session, now: string) {
+  const payments: Payment[] = [];
+  const participants = session.participants.map((participant): SessionParticipant => {
+    const owed = (participant.totalPaid || 0) + (participant.totalAdvanced || 0) - (participant.totalReimbursed || 0);
+    const closed: SessionParticipant = {
+      ...participant,
+      courtFeeShare: 0,
+      shuttleFeeShare: 0,
+      drinkFeeShare: 0,
+      otherFeeShare: 0,
+      guestSurcharge: 0,
+      totalCost: 0,
+      debtAmount: Math.max(0, -owed),
+      netSettlement: owed === 0 ? 0 : -owed,
+      paymentStatus: owed > 0 ? 'OVERPAID' : owed < 0 ? 'UNPAID' : 'PAID',
+    };
+    if (owed === 0) return closed;
+    const id = `cancel:${session.id}:payment:${participant.id}`;
+    payments.push({
+      id,
+      payerType: participant.isGuest ? 'GUEST' : 'MEMBER',
+      payerId: participant.userId,
+      payerName: participant.userName,
+      participantId: participant.id,
+      sessionId: session.id,
+      quarterId: session.quarterId,
+      direction: owed > 0 ? 'PAYABLE' : 'RECEIVABLE',
+      expectedAmount: Math.abs(owed),
+      paidAmount: 0,
+      refundedAmount: 0,
+      status: 'PENDING',
+      dueAt: new Date(new Date(now).getTime() + 7 * 86_400_000).toISOString(),
+      version: 0,
+      createdAt: now,
+      updatedAt: now,
+    });
+    return { ...closed, paymentId: id };
+  });
+  return { participants, payments };
+}
 
 async function loadSession(id: string, mongoSession: ClientSession): Promise<Session> {
   const client = await getMongoClient();
@@ -118,10 +162,26 @@ export async function settleSession(
         });
       }
 
-      const sessionForCalculation = { ...session, shuttleUsages: resolvedUsages };
+      const sessionForCalculation = await withPrepaidDefaults(
+        db, { ...session, shuttleUsages: resolvedUsages }, mongoSession
+      );
       const calculation = calculateSessionFinances(sessionForCalculation);
       if (calculation.activeCount === 0) {
         throw new SettlementError('Chưa có người chơi nào được điểm danh tham gia');
+      }
+
+      const missingGender = session.participants
+        .filter((item) => item.attendanceStatus === 'ATTENDING' && !item.gender)
+        .map((item) => ({ participantId: item.id, userName: item.userName }));
+      if (missingGender.length > 0) {
+        throw new SettlementError('Cần khai báo giới tính cho người tham gia', 409, 'GENDER_REQUIRED', {
+          participants: missingGender,
+        });
+      }
+
+      const excess = excessCollections(calculation.participants, session.collections || []);
+      if (excess.length > 0) {
+        throw new SettlementError('Tiền thu hộ lớn hơn số phải đóng', 409, 'COLLECTION_EXCEEDS_CHARGE', { participants: excess });
       }
 
       const nextSettlementVersion = (session.settlementVersion || 0) + 1;
@@ -194,9 +254,17 @@ export async function settleSession(
           createdAt: now,
           updatedAt: now,
         };
+        const paidBy = calculation.participants.find((item) => item.id === participant.paidByParticipantId);
+        if (paidBy && payment.direction === 'RECEIVABLE') {
+          payment.paidById = paidBy.userId || paidBy.id;
+          payment.paidByName = paidBy.userName;
+        }
         await db.collection<Payment>('payments').insertOne(payment, { session: mongoSession });
         participantsWithPayments.push({ ...participant, paymentId });
       }
+
+      const pending = (session.collections || []).filter((item) => !item.appliedPaymentId);
+      const paymentIdOf = (participantId: string) => `${settlementId}:payment:${participantId}`;
 
       const nextVersion = (session.version || 0) + 1;
       const updatedSession: Session = {
@@ -212,6 +280,11 @@ export async function settleSession(
         settlementNotes: notes || session.settlementNotes,
         shuttleUsages: resolvedUsages,
         participants: participantsWithPayments,
+        ...(session.collections ? {
+          collections: session.collections.map((item) => (item.appliedPaymentId
+            ? item
+            : { ...item, appliedPaymentId: paymentIdOf(item.fromParticipantId) })),
+        } : {}),
         totalCourtFee: calculation.totalCourtFee,
         totalShuttleFee: calculation.totalShuttleFee,
         totalDrinkFee: calculation.totalDrinkFee,
@@ -242,7 +315,22 @@ export async function settleSession(
         createdAt: now,
       }, { session: mongoSession });
 
-      result = { session: updatedSession, calculation, settlementId, idempotent: false };
+      for (const item of pending) {
+        await applyPaymentStep(db, mongoSession, {
+          paymentId: paymentIdOf(item.fromParticipantId),
+          action: 'CONFIRM',
+          amount: item.amount,
+          method: item.method,
+          collectedByUserId: item.collectedByUserId,
+          eventId: `payment-event:collection:${settlementId}:${item.id}`,
+        }, user, requestId);
+      }
+      const settled = pending.length > 0
+        ? await db.collection<Session>('sessions')
+          .findOne({ id: session.id }, { session: mongoSession, projection: { _id: 0 } })
+        : null;
+
+      result = { session: settled || updatedSession, calculation, settlementId, idempotent: false };
     }, {
       readConcern: { level: 'snapshot' },
       writeConcern: { w: 'majority' },
@@ -281,6 +369,7 @@ export async function reopenSession(
         { session: mongoSession }
       );
       if (!settlement) throw new SettlementError('Quyết toán đã được đảo hoặc không tồn tại', 409);
+      assertQuarterOpen(await touchQuarter(db, mongoSession, session.quarterId));
 
       const now = new Date().toISOString();
       const movements = await db.collection<InventoryMovement>('inventory_movements')
@@ -315,7 +404,7 @@ export async function reopenSession(
       ).toArray();
       for (const payment of payments) {
         const paymentUpdate = await db.collection<Payment>('payments').updateOne(
-          { id: payment.id, status: payment.status, version: payment.version || 0 },
+          paymentStateFilter(payment),
           {
             $set: { status: 'CANCELLED', cancelledAt: now, cancelledReason: reason.trim(), updatedAt: now },
             $inc: { version: 1 },
@@ -416,12 +505,22 @@ export async function transitionSessionState(
       if (targetStatus === 'CANCELLED' && session.currentSettlementId) {
         throw new SettlementError('Phải mở lại và đảo quyết toán trước khi hủy buổi', 409);
       }
+      if (targetStatus === 'CANCELLED' && (session.collections || []).some((item) => !item.appliedPaymentId)) {
+        throw new SettlementError('Còn tiền thu hộ chưa nộp', 409, 'COLLECTION_PENDING');
+      }
 
       const now = new Date().toISOString();
       const nextVersion = (session.version || 0) + 1;
+      const closing = targetStatus === 'CANCELLED' ? closeCancelledSession(session, now) : null;
+      if (closing && closing.payments.length > 0) {
+        await db.collection<Payment>('payments').insertMany(closing.payments, { session: mongoSession });
+      }
       const updateResult = await db.collection<Session>('sessions').findOneAndUpdate(
         sessionVersionFilter(session),
-        { $set: { status: targetStatus, version: nextVersion, updatedAt: now } },
+        { $set: {
+          status: targetStatus, version: nextVersion, updatedAt: now,
+          ...(closing ? { participants: closing.participants } : {}),
+        } },
         { session: mongoSession, returnDocument: 'after' }
       );
       if (!updateResult) {

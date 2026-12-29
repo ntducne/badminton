@@ -1,4 +1,23 @@
-export type Role = 'OWNER' | 'ADMIN' | 'MEMBER';
+export type Role = 'ADMIN' | 'OWNER' | 'USER';
+
+export type Gender = 'MALE' | 'FEMALE';
+
+export interface SessionPricing {
+  memberMale: number;
+  memberFemale: number;
+  guestMale: number;
+  guestFemale: number;
+}
+
+export interface SessionCollection {
+  id: string;
+  fromParticipantId: string;
+  collectedByUserId: string;
+  collectedByName: string;
+  amount: number;
+  method: PaymentMethod;
+  appliedPaymentId?: string;
+}
 
 export type QuarterStatus = 'PLANNING' | 'ACTIVE' | 'SETTLED' | 'CLOSED';
 
@@ -15,6 +34,7 @@ export type TreasuryEntryType =
   | 'ADVANCE_REFUND'
   | 'MEMBER_REFUND'
   | 'ADJUSTMENT'
+  | 'OTHER_EXPENSE'
   | 'REVERSAL';
 
 export type TreasuryDirection = 'IN' | 'OUT';
@@ -40,14 +60,16 @@ export interface User {
   id: string;
   name: string;
   phone: string;
+  username?: string;
   email?: string;
   password?: string;
   role: Role;
+  gender?: Gender;
   avatarUrl?: string;
   bankName?: string;
   bankAccount?: string;
-  accountName?: string;
   isActive: boolean;
+  passwordChangedAt?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -62,6 +84,7 @@ export interface Quarter {
   status: QuarterStatus;
   version?: number;
   defaultGuestSurcharge: number;
+  defaultGuestFemaleSurcharge?: number;
   defaultTargetPlayers: number;
   absenceDeadlineHours?: number;
   courtFeePolicy?: 'LIABLE_MEMBERS_AND_GUESTS';
@@ -77,8 +100,12 @@ export interface Quarter {
   settledAt?: string;
   settledByUserId?: string;
   notes?: string;
+  daysOff?: string[];
+  maleSurcharge?: number;
   createdAt: string;
 }
+
+export type QuarterRow = Quarter & { sessionCount: number; memberCount: number };
 
 export interface QuarterMember {
   id: string;
@@ -145,6 +172,9 @@ export interface SessionParticipant {
   userName: string;
   userPhone?: string;
   isGuest: boolean;
+  gender?: Gender;
+  paidByParticipantId?: string;
+  prepaidDefault?: number;
   attendanceStatus: AttendanceStatus;
   confirmedAt?: string;
   confirmedBy?: string;
@@ -179,6 +209,8 @@ export interface ShuttlecockBatch {
   isPaidFromTreasury: boolean;
   notes?: string;
   version?: number;
+  cancelledAt?: string;
+  cancelReason?: string;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -204,7 +236,7 @@ export interface DrinkItem {
 export interface SessionDrink {
   id: string;
   sessionId: string;
-  drinkItemId: string;
+  drinkItemId?: string;
   drinkName: string;
   isShared: boolean;
   quantity: number;
@@ -234,6 +266,7 @@ export interface ExpenseAdvance {
   id: string;
   sessionId: string;
   expenseId?: string;
+  category?: ExpenseCategory;
   userId: string;
   userName: string;
   amount: number;
@@ -249,6 +282,8 @@ export interface Session {
   venueId: string;
   venueName: string;
   schedulePlanId?: string;
+  scheduleDate?: string;
+  scheduleSyncedVersion?: number;
   sessionCode: string;
   sessionDate: string; // "YYYY-MM-DD"
   startTime: string;
@@ -259,6 +294,11 @@ export interface Session {
   currentSettlementId?: string;
   targetPlayers: number;
   guestSurcharge: number;
+  guestFemaleSurcharge?: number;
+  pricing?: SessionPricing;
+  maleSurcharge?: number;
+  prepaidPerMember?: number;
+  collections?: SessionCollection[];
   totalCourtFee: number;
   totalShuttleFee: number;
   totalDrinkFee: number;
@@ -321,6 +361,7 @@ export interface TreasuryEntry {
   sessionId?: string;
   settlementId?: string;
   paymentId?: string;
+  sourceId?: string;
   amount: number;
   direction: TreasuryDirection;
   type: TreasuryEntryType;
@@ -342,6 +383,17 @@ export interface Payment {
   settlementId?: string;
   quarterId?: string;
   quarterSettlementId?: string;
+  type?: PaymentType;
+  quarterMemberId?: string;
+  supersededBySettlementId?: string;
+  carryOverId?: string;
+  paidById?: string;
+  paidByName?: string;
+  sourcePaymentId?: string;
+  collectedByUserId?: string;
+  collectedByName?: string;
+  collectedAmount?: number;
+  sourceQuarterId?: string;
   direction: PaymentDirection;
   expectedAmount: number;
   paidAmount: number;
@@ -464,6 +516,7 @@ export interface MemberReport {
   name: string;
   phone: string;
   role: Role;
+  gender?: Gender;
   bankAccount?: string;
   bankName?: string;
   attendedCount: number;
@@ -495,6 +548,54 @@ export interface TreasurySummary {
   incomeByType: Partial<Record<TreasuryEntryType, number>>;
   expenseByType: Partial<Record<TreasuryEntryType, number>>;
   recentLogs: TreasuryEntry[];
+}
+
+export type SpendStatus = 'ACTIVE' | 'CANCELLED';
+
+export interface SpendRecord {
+  id: string;
+  quarterId: string;
+  amount: number;
+  isPaidFromTreasury: boolean;
+  payerUserId?: string;
+  payerName?: string;
+  paymentId?: string;
+  treasuryEntryId?: string;
+  notes?: string;
+  status: SpendStatus;
+  version: number;
+  createdByUserId: string;
+  createdByName: string;
+  createdAt: string;
+  updatedAt: string;
+  cancelledAt?: string;
+  cancelReason?: string;
+}
+
+export interface CourtRental extends SpendRecord {
+  venueId: string;
+  venueName: string;
+  periodStart: string;
+  periodEnd: string;
+}
+
+export interface GeneralExpense extends SpendRecord {
+  title: string;
+}
+
+export type QuarterCarryOverStatus = 'PENDING_TRANSFER' | 'TRANSFERRED' | 'CANCELLED';
+
+export interface QuarterCarryOver {
+  id: string;
+  sourceQuarterId: string;
+  quarterSettlementId: string;
+  userId: string;
+  userName: string;
+  amount: number;
+  status: QuarterCarryOverStatus;
+  targetQuarterId?: string;
+  paymentId?: string;
+  createdAt: string;
 }
 
 export type SessionCalculation = ReturnType<typeof import('./calculations').calculateSessionFinances>;

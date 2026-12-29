@@ -19,7 +19,6 @@ export async function resetDatabase() {
 
   // 2. Tạo lại các indexes quan trọng cho database
   await ensureOperationalIndexes(db);
-  await db.collection('users').createIndex({ phone: 1 }, { unique: true });
   await db.collection('users').createIndex({ id: 1 }, { unique: true });
   console.log('[RESET] Recreated database indexes.');
 
@@ -34,7 +33,6 @@ export async function resetDatabase() {
     role: 'OWNER',
     bankName: 'MBBank',
     bankAccount: process.env.VIETQR_ACCOUNT_NO || '0988888888',
-    accountName: process.env.VIETQR_ACCOUNT_NAME || 'NGUYEN DUC TUNG',
     isActive: true,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
@@ -86,7 +84,7 @@ export async function resetDatabase() {
     roundingUnit: 1000,
     cancellationFeePolicy: 'NONE' as const,
     balanceCarryPolicy: 'SETTLE_NOW' as const,
-    defaultGuestSurcharge: 10000,
+    defaultGuestSurcharge: 5000,
     defaultTargetPlayers: 8,
     startingBalance: 0,
     currentBalance: 0,

@@ -1,3 +1,4 @@
+import { todayInVietnam } from './schedule-dates';
 import type { Session, SessionStatus } from './types';
 import type { Filter } from 'mongodb';
 
@@ -22,8 +23,26 @@ export function isSessionFinanciallyLocked(session: Pick<Session, 'status' | 'is
   return session.isSettled || session.status === 'SETTLED' || session.status === 'LOCKED';
 }
 
+export function hasTakenPlace(
+  session: Pick<Session, 'status' | 'isSettled' | 'sessionDate' | 'endTime'>,
+  now = new Date()
+): boolean {
+  if (session.status === 'CANCELLED') return false;
+  if (session.isSettled || session.status === 'SETTLED') return true;
+  const today = todayInVietnam(now);
+  if (session.sessionDate !== today) return session.sessionDate < today;
+  const time = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).format(now);
+  return session.endTime <= time;
+}
+
 export function sessionVersionFilter(session: Session): Filter<Session> {
   return session.version === undefined
     ? { id: session.id, version: { $exists: false } }
     : { id: session.id, version: session.version };
+}
+
+export function isQuarterFrozen(quarter: { status: string }): boolean {
+  return quarter.status === 'SETTLED' || quarter.status === 'CLOSED';
 }

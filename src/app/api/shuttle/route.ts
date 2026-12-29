@@ -1,71 +1,61 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/lib/db';
-import { getCurrentUser } from '@/lib/auth';
+import { errorResponse, requireManager, requireUser } from '@/lib/http';
+import { isManager } from '@/lib/policy';
 import { InventoryMovement, ShuttlecockBatch } from '@/lib/types';
-import { adjustShuttleStock, InventoryError, purchaseShuttleBatch } from '@/lib/inventory-service';
-import { inventoryActionSchema, parseJsonBody, RequestValidationError, shuttleBatchSchema, validationErrorResponse } from '@/lib/api-validation';
+import { adjustShuttleStock, purchaseShuttleBatch } from '@/lib/inventory-service';
+import { inventoryActionSchema, parseJsonBody, shuttleBatchSchema } from '@/lib/api-validation';
 
 export async function GET() {
   try {
-    const user = await getCurrentUser();
-    if (!user) return NextResponse.json({ error: 'Chưa đăng nhập' }, { status: 401 });
+    const user = await requireUser();
     const db = await getDb();
     const batches = await db
       .collection<ShuttlecockBatch>('shuttle_batches')
-      .find({})
+      .find({ cancelledAt: { $exists: false } })
       .sort({ purchaseDate: -1 })
       .toArray();
 
     // Tính tổng tồn kho quả cầu
     const totalRemaining = batches.reduce((sum, b) => sum + (b.remainingBalls || 0), 0);
-    const movements = await db.collection<InventoryMovement>('inventory_movements')
-      .find({}, { projection: { _id: 0 } })
-      .sort({ createdAt: -1 })
+    const [stock] = await db.collection<InventoryMovement>('inventory_movements')
+      .aggregate<{ total: number }>([{ $group: { _id: null, total: { $sum: '$quantity' } } }])
       .toArray();
-    const movementStock = movements.reduce((sum, movement) => sum + movement.quantity, 0);
+    const movementStock = stock?.total ?? 0;
 
     return NextResponse.json({
-      batches,
+      batches: isManager(user)
+        ? batches
+        : batches.map((batch) => ({ ...batch, payerUserId: undefined, payerName: undefined })),
       totalRemaining,
-      movements: movements.slice(0, 200),
       movementStock,
       isReconciled: movementStock === totalRemaining,
       lowStock: totalRemaining < Number(process.env.LOW_STOCK_THRESHOLD || 12),
     });
   } catch (error: unknown) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : 'Lỗi tải tồn kho cầu' }, { status: 500 });
+    return errorResponse(error, 'Lỗi tải tồn kho cầu');
   }
 }
 
 export async function POST(req: NextRequest) {
   try {
-    const user = await getCurrentUser();
-    if (!user) return NextResponse.json({ error: 'Chưa đăng nhập' }, { status: 401 });
+    const user = await requireManager();
 
     const body = await parseJsonBody(req, shuttleBatchSchema);
     const batch = await purchaseShuttleBatch(body, user, req.headers.get('x-request-id') || crypto.randomUUID());
     return NextResponse.json({ success: true, batch });
   } catch (error: unknown) {
-    if (error instanceof RequestValidationError) return validationErrorResponse(error);
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Lỗi nhập kho cầu' },
-      { status: error instanceof InventoryError ? error.status : 500 }
-    );
+    return errorResponse(error, 'Lỗi nhập kho cầu');
   }
 }
 
 export async function PATCH(req: NextRequest) {
   try {
-    const user = await getCurrentUser();
-    if (!user) return NextResponse.json({ error: 'Chưa đăng nhập' }, { status: 401 });
+    const user = await requireManager();
     const body = await parseJsonBody(req, inventoryActionSchema);
     const batch = await adjustShuttleStock(body, user, req.headers.get('x-request-id') || crypto.randomUUID());
     return NextResponse.json({ success: true, batch });
   } catch (error: unknown) {
-    if (error instanceof RequestValidationError) return validationErrorResponse(error);
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Lỗi điều chỉnh kho cầu' },
-      { status: error instanceof InventoryError ? error.status : 500 }
-    );
+    return errorResponse(error, 'Lỗi điều chỉnh kho cầu');
   }
 }

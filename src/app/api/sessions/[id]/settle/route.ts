@@ -1,13 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getCurrentUser } from '@/lib/auth';
-import { reopenSession, settleSession, SettlementError } from '@/lib/settlement-service';
-import { parseJsonBody, RequestValidationError, settleSchema, validationErrorResponse } from '@/lib/api-validation';
+import { errorResponse, requireManager } from '@/lib/http';
+import { reopenSession, settleSession } from '@/lib/settlement-service';
+import { parseJsonBody, settleSchema } from '@/lib/api-validation';
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
-    const user = await getCurrentUser();
-    if (!user) return NextResponse.json({ error: 'Chưa đăng nhập' }, { status: 401 });
+    const user = await requireManager();
 
     const { action, notes } = await parseJsonBody(req, settleSchema);
     const requestId = req.headers.get('x-request-id') || crypto.randomUUID();
@@ -34,11 +33,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     return NextResponse.json({ error: 'Hành động không hợp lệ' }, { status: 400 });
   } catch (error: unknown) {
-    if (error instanceof RequestValidationError) return validationErrorResponse(error);
-    const status = error instanceof SettlementError ? error.status : 500;
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Lỗi xử lý quyết toán' },
-      { status }
-    );
+    return errorResponse(error, 'Lỗi xử lý quyết toán');
   }
 }

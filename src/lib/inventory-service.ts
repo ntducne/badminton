@@ -1,11 +1,13 @@
 import type { AuthSessionUser } from './auth';
 import { getMongoClient } from './db';
 import { ensureOperationalIndexes } from './db-indexes';
-import type { InventoryMovement, Payment, Quarter, ShuttlecockBatch, TreasuryEntry } from './types';
+import { todayInVietnam } from './schedule-dates';
+import { assertQuarterOpen, ServiceError, touchQuarter } from './service';
+import type { InventoryMovement, Payment, Quarter, ShuttlecockBatch, TreasuryEntry, User } from './types';
 
-export class InventoryError extends Error {
-  constructor(message: string, public readonly status = 400) {
-    super(message);
+export class InventoryError extends ServiceError {
+  constructor(message: string, status = 400, code?: string) {
+    super(message, status, code);
     this.name = 'InventoryError';
   }
 }
@@ -38,13 +40,16 @@ export async function purchaseShuttleBatch(
         ? await db.collection<Quarter>('quarters').findOne({ id: input.quarterId }, { session: mongoSession })
         : await db.collection<Quarter>('quarters').findOne({ status: 'ACTIVE' }, { session: mongoSession });
       if (!quarter) throw new InventoryError('Không tìm thấy quý để hạch toán lô cầu', 409);
+      assertQuarterOpen(await touchQuarter(db, mongoSession, quarter.id));
 
       const now = new Date().toISOString();
       const id = `batch-${crypto.randomUUID()}`;
       const totalBalls = input.tubeQuantity * input.ballsPerTube;
       const totalAmount = input.tubeQuantity * input.pricePerTube;
       const payerUserId = input.payerUserId || user.id;
-      const payerName = input.payerName || user.name;
+      const payer = await db.collection<User>('users').findOne({ id: payerUserId }, { session: mongoSession });
+      if (!payer) throw new InventoryError('Không tìm thấy thành viên trong quý', 404, 'USER_NOT_FOUND');
+      const payerName = payer.name;
       created = {
         id,
         brandName: input.brandName,
@@ -55,7 +60,7 @@ export async function purchaseShuttleBatch(
         remainingBalls: totalBalls,
         pricePerTube: input.pricePerTube,
         pricePerBall: Math.ceil(input.pricePerTube / input.ballsPerTube),
-        purchaseDate: now.slice(0, 10),
+        purchaseDate: todayInVietnam(),
         payerUserId,
         payerName,
         isPaidFromTreasury: input.isPaidFromTreasury,
@@ -151,6 +156,7 @@ export async function adjustShuttleStock(
       );
       if (!batch) throw new InventoryError('Không tìm thấy lô cầu', 404);
       if ((batch.version || 0) !== input.version) throw new InventoryError('Lô cầu vừa được cập nhật', 409);
+      if (batch.cancelledAt) throw new InventoryError('Lô cầu vừa được cập nhật', 409, 'BATCH_CANCELLED');
       const nextRemaining = input.action === 'DAMAGED'
         ? batch.remainingBalls - input.quantity
         : input.newRemaining;

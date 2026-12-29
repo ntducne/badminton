@@ -1,19 +1,21 @@
 import type { AuthSessionUser } from './auth';
 import { getMongoClient } from './db';
-import { ensureOperationalIndexes } from './db-indexes';
-import { paymentOutstanding } from './finance-service';
+import { paymentOutstanding, paymentStateFilter } from './payment-math';
+import { restoreSupersededPayment, shouldSupersede, supersedePayment } from './quarter-fee';
+import { ServiceError, touchQuarter, withTransaction } from './service';
 import type {
   Payment,
   Quarter,
+  QuarterCarryOver,
   QuarterMember,
   QuarterSettlement,
   QuarterSettlementLine,
   Session,
 } from './types';
 
-export class QuarterSettlementError extends Error {
-  constructor(message: string, public readonly status = 400) {
-    super(message);
+export class QuarterSettlementError extends ServiceError {
+  constructor(message: string, status = 400, code?: string) {
+    super(message, status, code);
     this.name = 'QuarterSettlementError';
   }
 }
@@ -23,10 +25,23 @@ function roundUp(amount: number, unit: number): number {
   return Math.ceil(amount / unit) * unit;
 }
 
+export function netSettlementPaid(payments: Payment[], quarter: Quarter, userId: string): number {
+  return payments
+    .filter((payment) => payment.quarterId === quarter.id
+      && payment.payerId === userId
+      && payment.quarterSettlementId
+      && payment.quarterSettlementId !== quarter.currentSettlementId)
+    .reduce((sum, payment) => {
+      const net = (payment.paidAmount || 0) - (payment.refundedAmount || 0);
+      return sum + (payment.direction === 'RECEIVABLE' ? net : -net);
+    }, 0);
+}
+
 export function calculateQuarterSettlement(
   quarter: Quarter,
   members: QuarterMember[],
-  sessions: Session[]
+  sessions: Session[],
+  payments: Payment[] = []
 ): QuarterSettlementLine[] {
   const roundingUnit = quarter.roundingUnit || 1000;
   const settledSessions = sessions.filter((session) => session.status === 'SETTLED');
@@ -40,6 +55,7 @@ export function calculateQuarterSettlement(
     let absentValidCount = 0;
     let absentLateCount = 0;
     let actualCourtObligation = 0;
+    let pricedObligation = 0;
     const eligible = (session: Session) => session.sessionDate >= member.joinedDate
       && (!member.leftDate || session.sessionDate <= member.leftDate);
 
@@ -53,7 +69,8 @@ export function calculateQuarterSettlement(
         || participant.attendanceStatus === 'ABSENT_LATE'
         ? participant.courtFeeShare || 0
         : 0;
-      actualCourtObligation += courtFeeShare;
+      if (session.pricing || session.participants.some((item) => item.gender)) pricedObligation += courtFeeShare;
+      else actualCourtObligation += courtFeeShare;
       details.push({
         sessionId: session.id,
         sessionCode: session.sessionCode,
@@ -79,9 +96,9 @@ export function calculateQuarterSettlement(
       });
     }
 
-    actualCourtObligation = roundUp(actualCourtObligation, roundingUnit);
+    actualCourtObligation = roundUp(actualCourtObligation, roundingUnit) + pricedObligation;
     const quarterFeePaid = member.paidAmount || 0;
-    const additionalPaid = 0;
+    const additionalPaid = netSettlementPaid(payments, quarter, member.userId);
     return {
       quarterMemberId: member.id,
       userId: member.userId,
@@ -106,11 +123,12 @@ export async function previewQuarterSettlement(quarterId: string) {
   const db = client.db(process.env.MONGO_DB_DATABASE || 'badminton_db');
   const quarter = await db.collection<Quarter>('quarters').findOne({ id: quarterId });
   if (!quarter) throw new QuarterSettlementError('Không tìm thấy quý', 404);
-  const [members, sessions] = await Promise.all([
+  const [members, sessions, payments] = await Promise.all([
     db.collection<QuarterMember>('quarter_members').find({ quarterId }).toArray(),
     db.collection<Session>('sessions').find({ quarterId }).toArray(),
+    db.collection<Payment>('payments').find({ quarterId }).toArray(),
   ]);
-  const lines = calculateQuarterSettlement(quarter, members, sessions);
+  const lines = calculateQuarterSettlement(quarter, members, sessions, payments);
   return {
     quarter,
     lines,
@@ -127,38 +145,37 @@ export async function settleQuarter(
   requestId: string,
   notes?: string
 ): Promise<QuarterSettlement> {
-  const client = await getMongoClient();
-  const db = client.db(process.env.MONGO_DB_DATABASE || 'badminton_db');
-  await ensureOperationalIndexes(db);
-  const mongoSession = client.startSession();
-  let result: QuarterSettlement | undefined;
-  try {
-    await mongoSession.withTransaction(async () => {
-      const quarter = await db.collection<Quarter>('quarters').findOne({ id: quarterId }, { session: mongoSession });
-      if (!quarter) throw new QuarterSettlementError('Không tìm thấy quý', 404);
+  return withTransaction(async (db, mongoSession) => {
+      const quarter = await touchQuarter(db, mongoSession, quarterId);
       if (quarter.status === 'SETTLED' && quarter.currentSettlementId) {
         const existing = await db.collection<QuarterSettlement>('quarter_settlements').findOne(
           { id: quarter.currentSettlementId, status: 'POSTED' }, { session: mongoSession }
         );
-        if (existing) {
-          result = existing;
-          return;
-        }
+        if (existing) return existing;
       }
       if (quarter.status !== 'ACTIVE') throw new QuarterSettlementError('Chỉ có thể quyết toán quý đang hoạt động', 409);
 
-      const [members, sessions] = await Promise.all([
-        db.collection<QuarterMember>('quarter_members').find({ quarterId }).toArray(),
-        db.collection<Session>('sessions').find({ quarterId }).toArray(),
-      ]);
+      const members = await db.collection<QuarterMember>('quarter_members')
+        .find({ quarterId }, { session: mongoSession }).toArray();
+      const sessions = await db.collection<Session>('sessions')
+        .find({ quarterId }, { session: mongoSession }).toArray();
+      const earlierPayments = await db.collection<Payment>('payments')
+        .find({ quarterId }, { session: mongoSession, projection: { _id: 0 } }).toArray();
       if (sessions.some((session) => !['SETTLED', 'CANCELLED'].includes(session.status))) {
         throw new QuarterSettlementError('Mọi buổi trong quý phải được quyết toán hoặc hủy trước khi chốt quý', 409);
       }
-      const lines = calculateQuarterSettlement(quarter, members, sessions);
+      const lines = calculateQuarterSettlement(quarter, members, sessions, earlierPayments);
       const version = (quarter.settlementVersion || 0) + 1;
       const settlementId = `quarter-settlement:${quarter.id}:v${version}`;
       const now = new Date().toISOString();
       const dueAt = new Date(Date.now() + 14 * 86_400_000).toISOString();
+
+      for (const payment of earlierPayments.filter(shouldSupersede)) {
+        const update = await db.collection<Payment>('payments').replaceOne(
+          paymentStateFilter(payment), supersedePayment(payment, settlementId, now), { session: mongoSession }
+        );
+        if (update.modifiedCount !== 1) throw new QuarterSettlementError('Quý vừa được cập nhật', 409);
+      }
 
       for (const line of lines) {
         if (line.finalBalance === 0) continue;
@@ -198,7 +215,7 @@ export async function settleQuarter(
         line.paymentId = paymentId;
       }
 
-      result = {
+      const result: QuarterSettlement = {
         id: settlementId,
         quarterId,
         version,
@@ -216,7 +233,7 @@ export async function settleQuarter(
         { ...result, notes }, { session: mongoSession }
       );
       const quarterUpdate = await db.collection<Quarter>('quarters').updateOne(
-        { id: quarter.id, version: quarter.version || 0, status: 'ACTIVE' },
+        { id: quarter.id, version: quarter.version === undefined ? { $exists: false } : quarter.version, status: 'ACTIVE' },
         { $set: {
           status: 'SETTLED', currentSettlementId: settlementId, settlementVersion: version,
           settledAt: now, settledByUserId: user.id, version: (quarter.version || 0) + 1,
@@ -238,12 +255,8 @@ export async function settleQuarter(
         newData: { status: 'SETTLED', settlementId, version: (quarter.version || 0) + 1 },
         reason: notes, userId: user.id, userName: user.name, requestId, createdAt: now,
       }, { session: mongoSession });
-    }, { readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' } });
-  } finally {
-    await mongoSession.endSession();
-  }
-  if (!result) throw new QuarterSettlementError('Không thể quyết toán quý', 500);
-  return result;
+      return result;
+  });
 }
 
 export async function changeQuarterSettlementState(
@@ -253,12 +266,11 @@ export async function changeQuarterSettlementState(
   requestId: string,
   reason?: string
 ): Promise<Quarter> {
-  const client = await getMongoClient();
-  const db = client.db(process.env.MONGO_DB_DATABASE || 'badminton_db');
-  const mongoSession = client.startSession();
-  let result: Quarter | undefined;
-  try {
-    await mongoSession.withTransaction(async () => {
+  return withTransaction(async (db, mongoSession) => {
+      let result: Quarter;
+      await db.collection<Quarter>('quarters').updateOne(
+        { id: quarterId }, { $inc: { revision: 1 } } as object, { session: mongoSession }
+      );
       const quarter = await db.collection<Quarter>('quarters').findOne({ id: quarterId }, { session: mongoSession });
       if (!quarter || !quarter.currentSettlementId) throw new QuarterSettlementError('Quý chưa được quyết toán', 409);
       const settlement = await db.collection<QuarterSettlement>('quarter_settlements').findOne(
@@ -271,18 +283,45 @@ export async function changeQuarterSettlementState(
       const now = new Date().toISOString();
       if (action === 'CLOSE') {
         if (quarter.status !== 'SETTLED') throw new QuarterSettlementError('Quý không ở trạng thái chờ đóng', 409);
-        if (payments.some((payment) => paymentOutstanding(payment) > 0)) {
+        const collections = await db.collection<Payment>('payments').find(
+          { sourcePaymentId: { $in: payments.map((payment) => payment.id) } }, { session: mongoSession }
+        ).toArray();
+        if ([...payments, ...collections].some((payment) => paymentOutstanding(payment) > 0)) {
           throw new QuarterSettlementError('Còn công nợ chưa hoàn tất nên chưa thể đóng quý', 409);
         }
         result = { ...quarter, status: 'CLOSED', version: (quarter.version || 0) + 1 };
       } else {
         if (!reason?.trim()) throw new QuarterSettlementError('Bắt buộc nhập lý do mở lại');
         if (quarter.status !== 'SETTLED') throw new QuarterSettlementError('Chỉ mở lại quý đang chờ đóng', 409);
+        const otherActive = await db.collection<Quarter>('quarters').findOne(
+          { status: 'ACTIVE', id: { $ne: quarter.id } }, { session: mongoSession }
+        );
+        if (otherActive) throw new QuarterSettlementError('Đang có quý khác hoạt động', 409, 'ANOTHER_QUARTER_ACTIVE');
+        const carryOvers = db.collection<QuarterCarryOver>('quarter_balance_carryovers');
+        if (await carryOvers.findOne(
+          { quarterSettlementId: settlement.id, status: 'TRANSFERRED' }, { session: mongoSession }
+        )) {
+          throw new QuarterSettlementError('Chỉ mở lại quý đang chờ đóng', 409, 'CARRY_OVER_TRANSFERRED');
+        }
+        await carryOvers.updateMany(
+          { quarterSettlementId: settlement.id, status: 'PENDING_TRANSFER' },
+          { $set: { status: 'CANCELLED' } },
+          { session: mongoSession }
+        );
         for (const payment of payments) {
-          await db.collection<Payment>('payments').updateOne(
-            { id: payment.id, version: payment.version || 0 },
+          const update = await db.collection<Payment>('payments').updateOne(
+            paymentStateFilter(payment),
             { $set: { status: 'CANCELLED', cancelledAt: now, cancelledReason: reason.trim(), updatedAt: now }, $inc: { version: 1 } },
             { session: mongoSession }
+          );
+          if (update.modifiedCount !== 1) throw new QuarterSettlementError('Quý vừa được cập nhật', 409);
+        }
+        const superseded = await db.collection<Payment>('payments').find(
+          { supersededBySettlementId: settlement.id }, { session: mongoSession }
+        ).toArray();
+        for (const payment of superseded) {
+          await db.collection<Payment>('payments').replaceOne(
+            { id: payment.id }, restoreSupersededPayment(payment, now), { session: mongoSession }
           );
         }
         await db.collection<QuarterSettlement>('quarter_settlements').updateOne(
@@ -296,7 +335,8 @@ export async function changeQuarterSettlementState(
         };
       }
       const quarterUpdate = await db.collection<Quarter>('quarters').replaceOne(
-        { id: quarter.id, version: quarter.version || 0 }, result, { session: mongoSession }
+        { id: quarter.id, version: quarter.version === undefined ? { $exists: false } : quarter.version },
+        result, { session: mongoSession }
       );
       if (quarterUpdate.modifiedCount !== 1) throw new QuarterSettlementError('Quý vừa được cập nhật', 409);
       await db.collection('audit_logs').insertOne({
@@ -306,52 +346,16 @@ export async function changeQuarterSettlementState(
         newData: { status: result.status, version: result.version },
         reason, userId: user.id, userName: user.name, requestId, createdAt: now,
       }, { session: mongoSession });
-    });
-  } finally {
-    await mongoSession.endSession();
-  }
-  if (!result) throw new QuarterSettlementError('Không thể cập nhật trạng thái quý', 500);
-  return result;
+      return result;
+  }, ['quarters']);
 }
 
-export async function getOrCreateActiveQuarter(db: import('mongodb').Db): Promise<Quarter> {
-  const existing = await db.collection<Quarter>('quarters').findOne({ status: 'ACTIVE' })
+export async function findCurrentQuarter(db: import('mongodb').Db): Promise<Quarter | null> {
+  return await db.collection<Quarter>('quarters').findOne({ status: 'ACTIVE' })
     || await db.collection<Quarter>('quarters').findOne(
       { status: { $in: ['ACTIVE', 'SETTLED', 'PLANNING'] } },
       { sort: { createdAt: -1 } }
     )
     || await db.collection<Quarter>('quarters').findOne({}, { sort: { createdAt: -1 } });
-
-  if (existing) return existing;
-
-  const now = new Date();
-  const year = now.getFullYear();
-  const qNum = Math.ceil((now.getMonth() + 1) / 3);
-  const startMonth = String((qNum - 1) * 3 + 1).padStart(2, '0');
-  const endMonth = String(qNum * 3).padStart(2, '0');
-  const lastDay = new Date(year, qNum * 3, 0).getDate();
-
-  const newQuarter: Quarter = {
-    id: `q-${year}-${qNum}`,
-    name: `Quý ${qNum}/${year}`,
-    year,
-    quarterNumber: qNum,
-    startDate: `${year}-${startMonth}-01`,
-    endDate: `${year}-${endMonth}-${lastDay}`,
-    status: 'ACTIVE',
-    version: 0,
-    settlementVersion: 0,
-    roundingUnit: 1000,
-    cancellationFeePolicy: 'NONE',
-    balanceCarryPolicy: 'SETTLE_NOW',
-    defaultGuestSurcharge: 10000,
-    defaultTargetPlayers: 8,
-    startingBalance: 0,
-    currentBalance: 0,
-    autoTransferBalance: true,
-    createdAt: now.toISOString(),
-  };
-  await db.collection<Quarter>('quarters').insertOne(newQuarter);
-  return newQuarter;
 }
 

@@ -28,19 +28,18 @@ export async function seedMongo() {
   const users = [
     { id: 'u-tung', name: 'Nguyễn Đức Tùng', phone: '0988888888', email: 'tung@badminton.club', role: 'OWNER' },
     { id: 'u-duc', name: 'Phạm Hồng Đức', phone: '0977777777', email: 'duc@badminton.club', role: 'ADMIN' },
-    { id: 'u-chinh', name: 'Trần Văn Chính', phone: '0966666666', email: 'chinh@badminton.club', role: 'MEMBER' },
-    { id: 'u-giang', name: 'Lê Trường Giang', phone: '0955555555', email: 'giang@badminton.club', role: 'MEMBER' },
-    { id: 'u-nam', name: 'Vũ Hoài Nam', phone: '0944444444', email: 'nam@badminton.club', role: 'MEMBER' },
-    { id: 'u-huy', name: 'Đỗ Quang Huy', phone: '0933333333', email: 'huy@badminton.club', role: 'MEMBER' },
-    { id: 'u-linh', name: 'Bùi Thùy Linh', phone: '0922222222', email: 'linh@badminton.club', role: 'MEMBER' },
-    { id: 'u-hoang', name: 'Ngô Việt Hoàng', phone: '0911111111', email: 'hoang@badminton.club', role: 'MEMBER' },
+    { id: 'u-chinh', name: 'Trần Văn Chính', phone: '0966666666', email: 'chinh@badminton.club', role: 'USER' },
+    { id: 'u-giang', name: 'Lê Trường Giang', phone: '0955555555', email: 'giang@badminton.club', role: 'USER' },
+    { id: 'u-nam', name: 'Vũ Hoài Nam', phone: '0944444444', email: 'nam@badminton.club', role: 'USER' },
+    { id: 'u-huy', name: 'Đỗ Quang Huy', phone: '0933333333', email: 'huy@badminton.club', role: 'USER' },
+    { id: 'u-linh', name: 'Bùi Thùy Linh', phone: '0922222222', email: 'linh@badminton.club', role: 'USER' },
+    { id: 'u-hoang', name: 'Ngô Việt Hoàng', phone: '0911111111', email: 'hoang@badminton.club', role: 'USER' },
   ].map((u) => ({
     ...u,
     password: hashedPassword,
     avatarUrl: null,
     bankName: 'MBBank',
     bankAccount: u.phone,
-    accountName: u.name.toUpperCase(),
     isActive: true,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
@@ -59,7 +58,7 @@ export async function seedMongo() {
     status: 'ACTIVE' as QuarterStatus,
     version: 0,
     settlementVersion: 0,
-    defaultGuestSurcharge: 10000,
+    defaultGuestSurcharge: 5000,
     defaultTargetPlayers: 8,
     absenceDeadlineHours: 6,
     courtFeePolicy: 'LIABLE_MEMBERS_AND_GUESTS',
@@ -218,7 +217,7 @@ export async function seedMongo() {
     version: 0,
     settlementVersion: 0,
     targetPlayers: 8,
-    guestSurcharge: 10000,
+    guestSurcharge: 5000,
     totalCourtFee: 200000, // 2 tiếng x 100k
     totalShuttleFee: 104000, // 4 quả x 25.834đ (làm tròn lên) = 104.000đ
     totalDrinkFee: 25000, // 1 ca trà đá lớn
@@ -401,7 +400,7 @@ export async function seedMongo() {
         shuttleFeeShare: 13000,
         drinkFeeShare: 0, // Không uống nước
         otherFeeShare: 0,
-        guestSurcharge: 10000,
+        guestSurcharge: 5000,
         totalCost: 48000,
         totalAdvanced: 0,
         totalPaid: 0,
@@ -420,7 +419,7 @@ export async function seedMongo() {
         shuttleFeeShare: 13000,
         drinkFeeShare: 5000, // Có uống trà đá
         otherFeeShare: 0,
-        guestSurcharge: 10000,
+        guestSurcharge: 5000,
         totalCost: 53000, // 25k + 13k + 5k + 10k phụ thu (làm tròn hoặc theo công thức đề xuất ~56k)
         totalAdvanced: 0,
         totalPaid: 0,

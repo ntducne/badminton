@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth';
+import { DEFAULT_GUEST_FEMALE_SURCHARGE } from '@/lib/calculations';
 import { getDb } from '@/lib/db';
+import { errorResponse } from '@/lib/http';
 import type { Quarter, QuarterMember, SchedulePlan, Venue } from '@/lib/types';
 
 export async function GET() {
@@ -38,6 +40,7 @@ export async function GET() {
         status: quarter.status,
         defaultTargetPlayers: quarter.defaultTargetPlayers,
         defaultGuestSurcharge: quarter.defaultGuestSurcharge,
+        defaultGuestFemaleSurcharge: quarter.defaultGuestFemaleSurcharge ?? DEFAULT_GUEST_FEMALE_SURCHARGE,
         memberCount,
       } : null,
       venue: venue ? {
@@ -57,9 +60,6 @@ export async function GET() {
       } : null,
     });
   } catch (error: unknown) {
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Lỗi lấy cấu hình mặc định' },
-      { status: 500 }
-    );
+    return errorResponse(error, 'Lỗi lấy cấu hình mặc định');
   }
 }

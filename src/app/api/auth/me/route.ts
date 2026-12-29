@@ -17,13 +17,12 @@ export async function GET() {
       ],
       isActive: true,
     },
-    { projection: { password: 0 } }
+    { projection: { _id: 0, password: 0, passwordChangedAt: 0 } }
   );
 
   if (!user) {
     return NextResponse.json({ user: null });
   }
 
-  return NextResponse.json({ user });
+  return NextResponse.json({ user: { ...user, role: sessionUser.role } });
 }
-

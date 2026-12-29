@@ -1,42 +1,16 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { getDb } from '@/lib/db';
-import { getCurrentUser } from '@/lib/auth';
-import { DrinkItem } from '@/lib/types';
-import { drinkSchema, parseJsonBody, RequestValidationError, validationErrorResponse } from '@/lib/api-validation';
+import { NextResponse } from 'next/server';
+import { drinkSchema, parseJsonBody } from '@/lib/api-validation';
+import { createDrink, listDrinks } from '@/lib/drink-service';
+import { requestIdOf, requireManager, requireUser, route } from '@/lib/http';
 
-export async function GET() {
-  try {
-    const user = await getCurrentUser();
-    if (!user) return NextResponse.json({ error: 'Chưa đăng nhập' }, { status: 401 });
-    const db = await getDb();
-    const drinks = await db.collection<DrinkItem>('drink_items').find({ isActive: true }).toArray();
-    return NextResponse.json({ drinks });
-  } catch (error: unknown) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : 'Lỗi tải danh mục nước' }, { status: 500 });
-  }
-}
+export const GET = route('Lỗi tải danh mục nước', async (req) => {
+  await requireUser();
+  const includeInactive = new URL(req.url).searchParams.get('includeInactive') === 'true';
+  return NextResponse.json({ drinks: await listDrinks(includeInactive) });
+});
 
-export async function POST(req: NextRequest) {
-  try {
-    const user = await getCurrentUser();
-    if (!user) return NextResponse.json({ error: 'Chưa đăng nhập' }, { status: 401 });
-
-    const db = await getDb();
-    const { name, unitPrice, isSharedPitcher } = await parseJsonBody(req, drinkSchema);
-
-    const newDrink: DrinkItem = {
-      id: `drink-${crypto.randomUUID()}`,
-      name,
-      unitPrice,
-      isSharedPitcher,
-      isActive: true,
-    };
-
-    await db.collection('drink_items').insertOne(newDrink);
-
-    return NextResponse.json({ success: true, drink: newDrink });
-  } catch (error: unknown) {
-    if (error instanceof RequestValidationError) return validationErrorResponse(error);
-    return NextResponse.json({ error: error instanceof Error ? error.message : 'Lỗi thêm loại nước' }, { status: 500 });
-  }
-}
+export const POST = route('Lỗi thêm loại nước', async (req) => {
+  const user = await requireManager();
+  const body = await parseJsonBody(req, drinkSchema);
+  return NextResponse.json({ success: true, drink: await createDrink(body, user, requestIdOf(req)) });
+});

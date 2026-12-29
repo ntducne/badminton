@@ -17,10 +17,10 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="vi">
+    <html lang="vi" suppressHydrationWarning>
       <body
         suppressHydrationWarning
-        className="min-h-screen bg-[#FBF9F5] text-[#1A1D20] antialiased selection:bg-[#EAE4D8] selection:text-[#1A1D20]"
+        className="min-h-screen bg-canvas text-ink antialiased selection:bg-accent-soft selection:text-ink"
       >
         <Providers>{children}</Providers>
       </body>

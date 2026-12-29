@@ -2,8 +2,10 @@
 
 import React, { useEffect } from 'react';
 import { HeroUIProvider, ToastProvider } from '@heroui/react';
+import { ThemeProvider as NextThemesProvider } from 'next-themes';
 import { MotionConfig, LazyMotion, domAnimation } from 'framer-motion';
 import '@heroui/dom-animation';
+import { ConfirmProvider } from '@/components/confirm';
 
 export function Providers({ children }: { children: React.ReactNode }) {
   useEffect(() => {
@@ -29,14 +31,25 @@ export function Providers({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <LazyMotion features={domAnimation} strict={false}>
-      <MotionConfig reducedMotion="user" transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}>
-        <HeroUIProvider locale="vi-VN">
-          <ToastProvider placement="top-right" />
-          {children}
-        </HeroUIProvider>
-      </MotionConfig>
-    </LazyMotion>
+    <NextThemesProvider attribute="class" defaultTheme="system" enableSystem>
+      <LazyMotion features={domAnimation} strict={false}>
+        <MotionConfig reducedMotion="user" transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}>
+          <HeroUIProvider locale="vi-VN">
+            <ToastProvider
+              placement="top-right"
+              toastProps={{
+                classNames: {
+                  base: 'rounded-lg border border-line bg-surface shadow-none',
+                  title: 'whitespace-normal font-semibold text-ink',
+                  description: 'text-muted',
+                },
+              }}
+            />
+            <ConfirmProvider>{children}</ConfirmProvider>
+          </HeroUIProvider>
+        </MotionConfig>
+      </LazyMotion>
+    </NextThemesProvider>
   );
 }
 

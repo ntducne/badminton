@@ -1,12 +1,10 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { getCurrentUser } from '@/lib/auth';
+import { NextResponse } from 'next/server';
+import { requireManager, route } from '@/lib/http';
 import { previewQuarterSettlement } from '@/lib/quarter-service';
 import { quarterSettlementCsv, quarterSettlementPdf } from '@/lib/report-export';
 
-export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const user = await getCurrentUser();
-  if (!user) return NextResponse.json({ error: 'Chưa đăng nhập' }, { status: 401 });
-  const { id } = await params;
+export const GET = route<{ id: string }>('Lỗi xem quyết toán quý', async (req, { id }) => {
+  await requireManager();
   const report = await previewQuarterSettlement(id);
   const lines = report.lines;
   const format = new URL(req.url).searchParams.get('format') || 'csv';
@@ -26,4 +24,4 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       'content-disposition': `attachment; filename="quarter-${id}.csv"`,
     },
   });
-}
+});

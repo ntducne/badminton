@@ -1,17 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/lib/db';
-import { getCurrentUser } from '@/lib/auth';
-import { createAdjustment, FinanceError, paymentOutstanding, reverseTreasuryEntry } from '@/lib/finance-service';
-import { parseJsonBody, RequestValidationError, treasuryActionSchema, validationErrorResponse } from '@/lib/api-validation';
-import type { Payment, Quarter, TreasuryEntry, TreasuryEntryType } from '@/lib/types';
+import { createAdjustment, reverseTreasuryEntry } from '@/lib/finance-service';
+import { ledgerQuerySchema, parseJsonBody, parseQuery, treasuryActionSchema } from '@/lib/api-validation';
+import { errorResponse, requestIdOf, requireManager, requireUser } from '@/lib/http';
+import { filterEntries, ledgerTotals } from '@/lib/ledger-filters';
+import { paymentOutstanding } from '@/lib/payment-math';
+import { visibleEntries, visiblePayments } from '@/lib/policy';
+import { openingBalance } from '@/lib/quarter-maths';
+import type { Payment, Quarter, TreasuryEntry } from '@/lib/types';
 
 export async function GET(req: NextRequest) {
   try {
-    const user = await getCurrentUser();
-    if (!user) {
-      return NextResponse.json({ error: 'Chưa đăng nhập' }, { status: 401 });
-    }
-
+    const user = await requireUser();
+    const query = parseQuery(req.url, ledgerQuerySchema);
     const db = await getDb();
     const { searchParams } = new URL(req.url);
     const requestedQuarterId = searchParams.get('quarterId');
@@ -48,26 +49,20 @@ export async function GET(req: NextRequest) {
         recentLogs: [],
       });
     }
-    const [entries, payments] = await Promise.all([
+    const [entries, allPayments, quarters, ledger] = await Promise.all([
       db.collection<TreasuryEntry>('treasury')
         .find({ quarterId, status: 'POSTED' }, { projection: { _id: 0 } })
         .sort({ createdAt: -1 })
         .toArray(),
       db.collection<Payment>('payments')
-        .find({ quarterId, status: { $nin: ['CANCELLED', 'REFUNDED'] } }, { projection: { _id: 0 } })
+        .find({ quarterId }, { projection: { _id: 0 } })
         .toArray(),
+      db.collection<Quarter>('quarters').find({}).toArray(),
+      db.collection<TreasuryEntry>('treasury').find({ status: 'POSTED' }).toArray(),
     ]);
+    const payments = allPayments.filter((payment) => payment.status !== 'CANCELLED' && payment.status !== 'REFUNDED');
 
-    const incomeByType: Partial<Record<TreasuryEntryType, number>> = {};
-    const expenseByType: Partial<Record<TreasuryEntryType, number>> = {};
-    let totalIncome = 0;
-    let totalExpense = 0;
-    for (const entry of entries) {
-      const target = entry.direction === 'IN' ? incomeByType : expenseByType;
-      target[entry.type] = (target[entry.type] || 0) + entry.amount;
-      if (entry.direction === 'IN') totalIncome += entry.amount;
-      else totalExpense += entry.amount;
-    }
+    const { incomeByType, expenseByType, totalIncome, totalExpense } = ledgerTotals(entries);
 
     const totalReceivable = payments
       .filter((payment) => payment.direction === 'RECEIVABLE')
@@ -75,12 +70,24 @@ export async function GET(req: NextRequest) {
     const totalPayable = payments
       .filter((payment) => payment.direction === 'PAYABLE')
       .reduce((sum, payment) => sum + paymentOutstanding(payment), 0);
-    const startingBalance = quarter?.startingBalance || 0;
+    const startingBalance = openingBalance(quarters, ledger, quarterId);
+    const ownPaymentIds = new Set(visiblePayments(allPayments, user).map((payment) => payment.id));
+    const listed = filterEntries(visibleEntries(entries, ownPaymentIds, user), allPayments, {
+      type: query.type,
+      direction: query.direction,
+      from: query.from,
+      to: query.to,
+      userId: query.userId,
+      onBehalf: query.onBehalf,
+    });
+    const sumOf = (direction: 'IN' | 'OUT') => listed
+      .filter((entry) => entry.direction === direction)
+      .reduce((sum, entry) => sum + entry.amount, 0);
 
     return NextResponse.json({
       quarterName: quarter?.name || 'Quý hiện tại',
       startingBalance,
-      totalMemberPaid: incomeByType.QUARTER_FEE || 0,
+      totalMemberPaid: (incomeByType.QUARTER_FEE || 0) - (expenseByType.QUARTER_FEE || 0),
       totalGuestRevenue: incomeByType.GUEST_PAYMENT || 0,
       totalSessionsExpense: totalExpense,
       totalAdvancedByMembers: totalPayable,
@@ -91,28 +98,24 @@ export async function GET(req: NextRequest) {
       totalPayable,
       incomeByType,
       expenseByType,
-      recentLogs: entries.slice(0, 100),
+      recentLogs: listed.slice(0, 100),
+      filteredTotals: { income: sumOf('IN'), expense: sumOf('OUT') },
     });
   } catch (error: unknown) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : 'Lỗi tải thông tin quỹ chung' }, { status: 500 });
+    return errorResponse(error, 'Lỗi tải thông tin quỹ chung');
   }
 }
 
 export async function POST(req: NextRequest) {
   try {
-    const user = await getCurrentUser();
-    if (!user) return NextResponse.json({ error: 'Chưa đăng nhập' }, { status: 401 });
+    const user = await requireManager();
     const body = await parseJsonBody(req, treasuryActionSchema);
-    const requestId = req.headers.get('x-request-id') || crypto.randomUUID();
+    const requestId = requestIdOf(req);
     const entry = body.action === 'ADJUSTMENT'
       ? await createAdjustment(body.quarterId, body.amount, body.direction, body.description, user, requestId)
       : await reverseTreasuryEntry(body.entryId, body.description, user, requestId);
     return NextResponse.json({ success: true, entry });
   } catch (error: unknown) {
-    if (error instanceof RequestValidationError) return validationErrorResponse(error);
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Lỗi cập nhật sổ quỹ' },
-      { status: error instanceof FinanceError ? error.status : 500 }
-    );
+    return errorResponse(error, 'Lỗi cập nhật sổ quỹ');
   }
 }

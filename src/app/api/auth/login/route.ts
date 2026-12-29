@@ -1,47 +1,30 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { authenticateUser, signToken } from '@/lib/auth';
-import { loginSchema, parseJsonBody, RequestValidationError, validationErrorResponse } from '@/lib/api-validation';
+import { NextResponse } from 'next/server';
+import { authenticateUser, findLoginUser, setAuthCookie } from '@/lib/auth';
+import { loginSchema, parseJsonBody } from '@/lib/api-validation';
+import { getDb } from '@/lib/db';
+import { route } from '@/lib/http';
+import { clearLoginFailures, isLoginBlocked, recordLoginFailure } from '@/lib/login-limit';
+import { ServiceError } from '@/lib/service';
 
-export async function POST(req: NextRequest) {
-  try {
-    const { phone, password } = await parseJsonBody(req, loginSchema);
+const INVALID_LOGIN = 'Tài khoản hoặc mật khẩu không chính xác';
 
-    const user = await authenticateUser(phone.trim(), password);
-    if (!user) {
-      return NextResponse.json({ error: 'Số điện thoại hoặc mật khẩu không chính xác' }, { status: 401 });
-    }
+export const POST = route('Đăng nhập thất bại', async (req) => {
+  const { login, password } = await parseJsonBody(req, loginSchema);
+  const db = await getDb();
+  const attemptKey = (await findLoginUser(login))?.id ?? login;
+  if (await isLoginBlocked(db, attemptKey)) throw new ServiceError('Bạn đã nhập sai quá nhiều lần, thử lại sau 15 phút', 429, 'TOO_MANY_ATTEMPTS');
 
-    const token = signToken({
-      id: user.id,
-      name: user.name,
-      phone: user.phone,
-      role: user.role,
-      email: user.email,
-      avatarUrl: user.avatarUrl,
-    });
-
-    const res = NextResponse.json({
-      success: true,
-      user: {
-        id: user.id,
-        name: user.name,
-        phone: user.phone,
-        role: user.role,
-        email: user.email,
-      },
-    });
-
-    res.cookies.set('badminton_token', token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      path: '/',
-      maxAge: 30 * 24 * 60 * 60, // 30 days
-    });
-
-    return res;
-  } catch (error: unknown) {
-    if (error instanceof RequestValidationError) return validationErrorResponse(error);
-    return NextResponse.json({ error: error instanceof Error ? error.message : 'Đăng nhập thất bại' }, { status: 500 });
+  const user = await authenticateUser(login, password);
+  if (!user) {
+    await recordLoginFailure(db, attemptKey);
+    throw new ServiceError(INVALID_LOGIN, 401);
   }
-}
+  await clearLoginFailures(db, attemptKey);
+
+  const response = NextResponse.json({
+    success: true,
+    user: { id: user.id, name: user.name, phone: user.phone, role: user.role, email: user.email },
+  });
+  setAuthCookie(response, user);
+  return response;
+});

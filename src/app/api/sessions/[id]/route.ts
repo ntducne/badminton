@@ -1,137 +1,39 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { getDb } from '@/lib/db';
-import { getCurrentUser } from '@/lib/auth';
+import { NextResponse } from 'next/server';
+import { parseJsonBody, updateSessionSchema } from '@/lib/api-validation';
 import { calculateSessionFinances } from '@/lib/calculations';
-import { Session } from '@/lib/types';
-import { isSessionFinanciallyLocked, sessionVersionFilter } from '@/lib/session-state';
-import { parseJsonBody, RequestValidationError, updateSessionSchema, validationErrorResponse } from '@/lib/api-validation';
-import { sanitizeSessionForUser } from '@/lib/data-access';
+import { getDb } from '@/lib/db';
+import { requestIdOf, requireManager, requireUser, route } from '@/lib/http';
+import { sanitizeSessionForUser } from '@/lib/policy';
+import { withPrepaidDefaults } from '@/lib/prepaid';
+import { deleteSession, updateSession } from '@/lib/session-service';
+import type { Session } from '@/lib/types';
 
-export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  try {
-    const { id } = await params;
-    const user = await getCurrentUser();
-    if (!user) return NextResponse.json({ error: 'Chưa đăng nhập' }, { status: 401 });
-    const db = await getDb();
-    const session = await db.collection<Session>('sessions').findOne({ id });
+export const GET = route<{ id: string }>('Lỗi tải buổi đánh', async (_req, { id }) => {
+  const user = await requireUser();
+  const db = await getDb();
+  const session = await db.collection<Session>('sessions').findOne({ id });
+  if (!session) return NextResponse.json({ error: 'Không tìm thấy buổi đánh' }, { status: 404 });
 
-    if (!session) {
-      return NextResponse.json({ error: 'Không tìm thấy buổi đánh' }, { status: 404 });
-    }
-
-    const calculation = calculateSessionFinances(session);
-    const visibleSession = sanitizeSessionForUser(session, user);
-    const visibleCalculation = {
+  const calculation = calculateSessionFinances(await withPrepaidDefaults(db, session));
+  const participants = session.status === 'CANCELLED' ? session.participants : calculation.participants;
+  return NextResponse.json({
+    session: sanitizeSessionForUser(session, user),
+    calculation: {
       ...calculation,
-      participants: sanitizeSessionForUser({ ...session, participants: calculation.participants }, user).participants,
-    };
-    return NextResponse.json({ session: visibleSession, calculation: visibleCalculation });
-  } catch (error: unknown) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : 'Lỗi tải buổi đánh' }, { status: 500 });
-  }
-}
+      participants: sanitizeSessionForUser({ ...session, participants }, user).participants,
+    },
+  });
+});
 
-export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  try {
-    const { id } = await params;
-    const user = await getCurrentUser();
-    if (!user) return NextResponse.json({ error: 'Chưa đăng nhập' }, { status: 401 });
+export const PUT = route<{ id: string }>('Lỗi cập nhật buổi đánh', async (req, { id }) => {
+  const user = await requireManager();
+  const body = await parseJsonBody(req, updateSessionSchema);
+  const result = await updateSession(id, body, user, requestIdOf(req));
+  return NextResponse.json({ success: true, ...result });
+});
 
-    const db = await getDb();
-    const existing = await db.collection<Session>('sessions').findOne({ id });
-    if (!existing) {
-      return NextResponse.json({ error: 'Không tìm thấy buổi đánh' }, { status: 404 });
-    }
-    if (isSessionFinanciallyLocked(existing)) {
-      return NextResponse.json(
-        { error: 'Buổi đã khóa hoặc quyết toán; hãy mở lại trước khi chỉnh sửa' },
-        { status: 409 }
-      );
-    }
-
-    const updatedData: Partial<Session> = await parseJsonBody(req, updateSessionSchema);
-    updatedData.updatedAt = new Date().toISOString();
-
-    const nextVenueId = updatedData.venueId || existing.venueId;
-    const nextDate = updatedData.sessionDate || existing.sessionDate;
-    const nextStart = updatedData.startTime || existing.startTime;
-    const nextEnd = updatedData.endTime || existing.endTime;
-    if (nextEnd <= nextStart) {
-      return NextResponse.json({ error: 'Giờ kết thúc phải sau giờ bắt đầu' }, { status: 400 });
-    }
-    const conflictingSession = await db.collection<Session>('sessions').findOne({
-      id: { $ne: id }, venueId: nextVenueId, sessionDate: nextDate,
-      status: { $ne: 'CANCELLED' }, startTime: { $lt: nextEnd }, endTime: { $gt: nextStart },
-    });
-    if (conflictingSession) {
-      return NextResponse.json(
-        { error: `Trùng lịch với buổi ${conflictingSession.sessionCode} tại cùng địa điểm` },
-        { status: 409 }
-      );
-    }
-
-    // Tự động tính toán lại tài chính trước khi lưu
-    const mergedSession = { ...existing, ...updatedData } as Session;
-    const calc = calculateSessionFinances(mergedSession);
-
-    mergedSession.totalCourtFee = calc.totalCourtFee;
-    mergedSession.totalShuttleFee = calc.totalShuttleFee;
-    mergedSession.totalDrinkFee = calc.totalDrinkFee;
-    mergedSession.totalOtherFee = calc.totalOtherFee;
-    mergedSession.totalExpense = calc.totalExpense;
-    mergedSession.totalGuestRevenue = calc.totalGuestRevenue;
-    mergedSession.participants = calc.participants;
-    mergedSession.version = (existing.version || 0) + 1;
-
-    const updateResult = await db.collection<Session>('sessions').replaceOne(
-      sessionVersionFilter(existing), mergedSession
-    );
-    if (updateResult.modifiedCount !== 1) {
-      return NextResponse.json({ error: 'Buổi vừa được cập nhật, vui lòng tải lại' }, { status: 409 });
-    }
-    await db.collection('audit_logs').insertOne({
-      id: `audit:session:update:${crypto.randomUUID()}`,
-      entityType: 'SESSION', entityId: id, action: 'UPDATE',
-      oldData: { version: existing.version || 0 },
-      newData: { version: mergedSession.version, fields: Object.keys(updatedData) },
-      userId: user.id, userName: user.name,
-      requestId: req.headers.get('x-request-id') || crypto.randomUUID(),
-      createdAt: new Date().toISOString(),
-    });
-
-    return NextResponse.json({ success: true, session: mergedSession, calculation: calc });
-  } catch (error: unknown) {
-    if (error instanceof RequestValidationError) return validationErrorResponse(error);
-    return NextResponse.json({ error: error instanceof Error ? error.message : 'Lỗi cập nhật buổi đánh' }, { status: 500 });
-  }
-}
-
-export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  try {
-    const { id } = await params;
-    const user = await getCurrentUser();
-    if (!user) return NextResponse.json({ error: 'Chưa đăng nhập' }, { status: 401 });
-
-    const db = await getDb();
-    const session = await db.collection<Session>('sessions').findOne({ id });
-    if (!session) {
-      return NextResponse.json({ error: 'Không tìm thấy buổi đánh' }, { status: 404 });
-    }
-    const [settlementCount, treasuryCount, movementCount] = await Promise.all([
-      db.collection('session_settlements').countDocuments({ sessionId: id }),
-      db.collection('treasury').countDocuments({ sessionId: id }),
-      db.collection('inventory_movements').countDocuments({ sessionId: id }),
-    ]);
-    if (session.isSettled || settlementCount + treasuryCount + movementCount > 0) {
-      return NextResponse.json(
-        { error: 'Không thể xóa buổi đã có giao dịch tài chính; hãy hủy buổi để giữ lịch sử' },
-        { status: 409 }
-      );
-    }
-    await db.collection<Session>('sessions').deleteOne(sessionVersionFilter(session));
-
-    return NextResponse.json({ success: true, message: 'Đã xóa buổi đánh' });
-  } catch (error: unknown) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : 'Lỗi xóa buổi đánh' }, { status: 500 });
-  }
-}
+export const DELETE = route<{ id: string }>('Lỗi xóa buổi đánh', async (req, { id }) => {
+  const user = await requireManager();
+  await deleteSession(id, user, requestIdOf(req));
+  return NextResponse.json({ success: true, message: 'Đã xóa buổi đánh' });
+});

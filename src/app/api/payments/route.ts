@@ -1,38 +1,56 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextResponse } from 'next/server';
 import type { Filter } from 'mongodb';
-import { getCurrentUser } from '@/lib/auth';
+import { ledgerQuerySchema, pagedPaymentsQuerySchema, parseQuery } from '@/lib/api-validation';
 import { getDb } from '@/lib/db';
-import { paymentOutstanding } from '@/lib/finance-service';
+import { findPage } from '@/lib/find-page';
+import { requireUser, route } from '@/lib/http';
+import { filterPayments } from '@/lib/ledger-filters';
+import { paymentFilter } from '@/lib/list-filters';
+import { paymentOutstanding } from '@/lib/payment-math';
+import { visiblePayments } from '@/lib/policy';
 import type { Payment } from '@/lib/types';
 
-export async function GET(req: NextRequest) {
-  try {
-    const user = await getCurrentUser();
-    if (!user) return NextResponse.json({ error: 'Chưa đăng nhập' }, { status: 401 });
-    const { searchParams } = new URL(req.url);
-    const filter: Filter<Payment> = {};
-    const quarterId = searchParams.get('quarterId');
-    const sessionId = searchParams.get('sessionId');
-    if (quarterId) filter.quarterId = quarterId;
-    if (sessionId) filter.sessionId = sessionId;
-
-    const db = await getDb();
-    const payments = await db.collection<Payment>('payments')
-      .find(filter, { projection: { _id: 0 } })
-      .sort({ createdAt: -1 })
-      .toArray();
-    return NextResponse.json({
-      payments: payments.map((payment) => ({
-        ...payment,
-        outstandingAmount: paymentOutstanding(payment),
-        isOverdue: Boolean(
-          payment.dueAt
-          && new Date(payment.dueAt).getTime() < Date.now()
-          && paymentOutstanding(payment) > 0
-        ),
-      })),
-    });
-  } catch (error: unknown) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : 'Lỗi tải công nợ' }, { status: 500 });
-  }
+function withBalance(payment: Payment) {
+  return {
+    ...payment,
+    outstandingAmount: paymentOutstanding(payment),
+    isOverdue: Boolean(
+      payment.dueAt
+      && new Date(payment.dueAt).getTime() < Date.now()
+      && paymentOutstanding(payment) > 0
+    ),
+  };
 }
+
+export const GET = route('Lỗi tải công nợ', async (req) => {
+  const user = await requireUser();
+  const collection = (await getDb()).collection<Payment>('payments');
+
+  if (new URL(req.url).searchParams.get('page')) {
+    const { page, pageSize, direction, ...query } = parseQuery(req.url, pagedPaymentsQuerySchema);
+    const filters = { ...query, active: query.active === 'true' };
+    const [{ items, pagination }, all, receivable, payable] = await Promise.all([
+      findPage(collection, paymentFilter({ ...filters, direction }, user), { createdAt: -1 }, { page, pageSize }),
+      collection.countDocuments(paymentFilter(filters, user)),
+      collection.countDocuments(paymentFilter({ ...filters, direction: 'RECEIVABLE' }, user)),
+      collection.countDocuments(paymentFilter({ ...filters, direction: 'PAYABLE' }, user)),
+    ]);
+    return NextResponse.json({
+      payments: items.map(withBalance),
+      pagination,
+      counts: { ALL: all, RECEIVABLE: receivable, PAYABLE: payable },
+    });
+  }
+
+  const { quarterId, sessionId, ...query } = parseQuery(req.url, ledgerQuerySchema);
+  const filter: Filter<Payment> = {};
+  if (quarterId) filter.quarterId = quarterId;
+  if (sessionId) filter.sessionId = sessionId;
+
+  const all = await collection
+    .find(filter, { projection: { _id: 0 } })
+    .sort({ createdAt: -1 })
+    .toArray();
+  const payments = filterPayments(visiblePayments(all, user), query);
+  return NextResponse.json({ payments: payments.map(withBalance) });
+});

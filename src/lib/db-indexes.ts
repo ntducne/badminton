@@ -2,9 +2,21 @@ import type { Db } from 'mongodb';
 
 let indexPromise: Promise<void> | undefined;
 
+async function ensureUserIndexes(db: Db): Promise<void> {
+  const users = db.collection('users');
+  await users.createIndex(
+    { phone: 1 }, { name: 'phone_present', unique: true, partialFilterExpression: { phone: { $gt: '' } } }
+  );
+  await users.createIndex(
+    { username: 1 }, { name: 'username_present', unique: true, partialFilterExpression: { username: { $gt: '' } } }
+  );
+  if ((await users.indexes()).some((index) => index.name === 'phone_1')) await users.dropIndex('phone_1');
+}
+
 /** Indexes that enforce idempotency for settlement side effects. */
 export function ensureOperationalIndexes(db: Db): Promise<void> {
   indexPromise ??= Promise.all([
+    ensureUserIndexes(db),
     db.collection('session_settlements').createIndex({ id: 1 }, { unique: true }),
     db.collection('inventory_movements').createIndex({ id: 1 }, { unique: true }),
     db.collection('shuttle_batches').createIndex({ id: 1 }, { unique: true }),
@@ -26,6 +38,7 @@ export function ensureOperationalIndexes(db: Db): Promise<void> {
         },
       }
     ),
+    db.collection('login_attempts').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     db.collection('payment_events').createIndex({ id: 1 }, { unique: true }),
     db.collection('treasury').createIndex({ id: 1 }, { unique: true }),
     db.collection('treasury').createIndex(

@@ -1,5 +1,9 @@
 import type { QuarterSettlementLine } from './types';
 
+function csvText(value: string | number): string {
+  return typeof value === 'string' && /^[=+\-@\t\r]/.test(value) ? `'${value}` : String(value);
+}
+
 export function quarterSettlementCsv(lines: QuarterSettlementLine[]): string {
   const rows = [
     ['Thành viên', 'Số buổi chịu phí', 'Tham gia', 'Nghỉ hợp lệ', 'Nghỉ muộn', 'Nghĩa vụ thực tế', 'Đã đóng quý', 'Số cuối kỳ'],
@@ -8,7 +12,7 @@ export function quarterSettlementCsv(lines: QuarterSettlementLine[]): string {
       line.absentLateCount, line.actualCourtObligation, line.quarterFeePaid, line.finalBalance,
     ]),
   ];
-  return `\uFEFF${rows.map((row) => row.map((value) => `"${String(value).replaceAll('"', '""')}"`).join(',')).join('\r\n')}`;
+  return `\uFEFF${rows.map((row) => row.map((value) => `"${csvText(value).replaceAll('"', '""')}"`).join(',')).join('\r\n')}`;
 }
 
 function ascii(value: string): string {
